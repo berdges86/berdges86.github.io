@@ -89,6 +89,17 @@
   .rating-table tr:last-child td { border-bottom: 0; }
   .divider { height: 1px; background: #e2e8f0; margin: 18px 0; }
   @media (max-width: 900px){ .ratings { grid-template-columns: 1fr; } }
+
+  /* Таблица передач */
+  .transfers-wrap { overflow-x: auto; }
+  .transfers-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .transfers-table th, .transfers-table td { padding: 5px 8px; border-bottom: 1px solid #f1f5f9; text-align: left; }
+  .transfers-table th { color: #718096; font-weight: 600; white-space: nowrap; }
+  .transfers-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .transfers-table tr:last-child td { border-bottom: 0; }
+  .transfers-table tr:hover td { background: #f7fafc; }
+  .transfers-table .from { color: #a3001f; font-weight: 600; }
+  .transfers-table .to   { color: #1f7a2f; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -108,6 +119,10 @@
   <label class="check"><input type="checkbox" id="showInterval" checked> AUTO (&gt;15 сек)</label>
   <label class="check"><input type="checkbox" id="showMinute" checked> AUTO (&gt;1 мин)</label>
   <label class="check"><input type="checkbox" id="skipZero"> Не считать дни с 0 AUTO как смену</label>
+  <label class="check" title="Если включено, минуты AUTO из спорной группы (несколько логинов на один момент) отдаются первому логину в группе — ушедшему со смены">
+    <input type="checkbox" id="giveToLeft">
+    Спорное время — ушедшим со смены
+  </label>
   <label>Сортировать по
     <select id="sortBy">
       <option value="available" selected>Доступное время</option>
@@ -206,9 +221,37 @@
   </div>
 </section>
 
+<div class="divider" id="transfersDivider" style="display:none"></div>
+
+<!-- 4. ПЕРЕДАЧА СПОРНОГО ВРЕМЕНИ -->
+<section class="ratings-section" id="transfersSection" style="display:none">
+  <h2 class="ratings-title">Передача спорного времени</h2>
+  <div class="ratings-sub">
+    Кому отданы минуты AUTO из спорных групп. «Ушедший» — первый логин в группе (получает время),
+    «пришедший» — остальные логины, которые были в этой же группе.
+  </div>
+  <div class="transfers-wrap">
+    <table class="transfers-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Ушедший (получил)</th>
+          <th>Пришедший (был в группе)</th>
+          <th class="num">Событий</th>
+          <th class="num">Минут</th>
+          <th class="num">Часов</th>
+          <th class="num">Рейтинг по минутам</th>
+        </tr>
+      </thead>
+      <tbody id="transfersBody"></tbody>
+    </table>
+  </div>
+</section>
+
 <script>
 /* ---------- состояние ---------- */
 let events = [];
+let transfers = []; // {from, to, total, interval, minute, date}
 let chart = null;
 let minDate = null, maxDate = null;
 
@@ -220,12 +263,16 @@ let popTab   = 'months';
 let popMonth = null;
 let monthsViewYear = null;
 
+// статистика для диагностики
+let statWithDriver = 0, statAmbiguous = 0, statAutoNoDriver = 0, statAmbiguousGifted = 0;
+
 const statusEl = document.getElementById('status');
 const shiftEl  = document.getElementById('shift');
 const showTotalEl    = document.getElementById('showTotal');
 const showIntervalEl = document.getElementById('showInterval');
 const showMinuteEl   = document.getElementById('showMinute');
 const skipZeroEl     = document.getElementById('skipZero');
+const giveToLeftEl   = document.getElementById('giveToLeft');
 const sortByEl       = document.getElementById('sortBy');
 const canvas = document.getElementById('chart');
 
@@ -233,6 +280,10 @@ const periodBtn   = document.getElementById('periodBtn');
 const periodPop   = document.getElementById('periodPop');
 const periodLabel = document.getElementById('periodLabel');
 const popContent  = document.getElementById('popContent');
+
+const transfersDivider = document.getElementById('transfersDivider');
+const transfersSection = document.getElementById('transfersSection');
+const transfersBody    = document.getElementById('transfersBody');
 
 /* ---------- утилиты ---------- */
 function norm(s){ return String(s ?? '').trim().toLowerCase().replace(/\s+/g,' '); }
@@ -263,10 +314,8 @@ function toDate(v){
     if (d) return new Date(d.y, d.m - 1, d.d, d.H || 0, d.M || 0, Math.floor(d.S || 0));
   }
   const s = String(v).trim();
-  // DD.MM.YYYY HH:MM:SS
   let m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[ T](\d{1,2}):(\d{2})(?::(\d{2}))?)?/);
   if (m) return new Date(+m[3], +m[2]-1, +m[1], +(m[4]||0), +(m[5]||0), +(m[6]||0));
-  // ISO / "YYYY-MM-DD HH:MM:SS"
   let d = new Date(s.replace(' ', 'T'));
   if (!isNaN(d)) return d;
   d = new Date(s);
@@ -310,12 +359,10 @@ async function readFile(file){
   if (isCSV){
     let text = await file.text();
     if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
-
     const firstLine = text.split(/\r?\n/)[0] || '';
     const semi  = (firstLine.match(/;/g) || []).length;
     const comma = (firstLine.match(/,/g) || []).length;
     const FS = semi >= comma ? ';' : ',';
-
     wb = XLSX.read(text, { type: 'string', FS, cellDates: true, raw: false });
   } else {
     const buf = await file.arrayBuffer();
@@ -326,7 +373,6 @@ async function readFile(file){
   const jsonRaw = XLSX.utils.sheet_to_json(ws, { defval: '' });
   if (!jsonRaw.length) throw new Error('Лист пустой');
 
-  // нормализуем ключи во всех строках (убираем BOM и лишние пробелы)
   const json = jsonRaw.map(raw => {
     const o = {};
     for (const k of Object.keys(raw)){
@@ -391,7 +437,7 @@ async function readFile(file){
 
     let g = groups.get(key);
     if (!g){
-      g = { rover, date: d, drivers: new Set(), total: 0, interval: 0, minute: 0, hasAuto: false };
+      g = { rover, date: d, driverList: [], total: 0, interval: 0, minute: 0, hasAuto: false };
       groups.set(key, g);
     }
 
@@ -412,7 +458,10 @@ async function readFile(file){
     let drv = '';
     if (hasSeparateDriver) drv = String(r[kDriver] ?? '').trim();
     if (!drv && kRV) drv = parseDriverFromRover(r[kRV]);
-    if (drv){ g.drivers.add(drv); rowsWithDriver++; }
+    if (drv){
+      if (!g.driverList.includes(drv)) g.driverList.push(drv);
+      rowsWithDriver++;
+    }
   }
 
   diag.push('');
@@ -422,25 +471,70 @@ async function readFile(file){
   diag.push(`Групп (rover+время): ${groups.size}`);
 
   events = [];
-  let ambiguous = 0, autoNoDriver = 0;
+  transfers = [];
+  statWithDriver = 0;
+  statAmbiguous = 0;
+  statAutoNoDriver = 0;
+  statAmbiguousGifted = 0;
+
+  const giveToLeft = giveToLeftEl.checked;
+
   for (const g of groups.values()){
     if (!g.hasAuto) continue;
-    if (g.drivers.size === 0){ autoNoDriver++; continue; }
-    if (g.drivers.size > 1){ ambiguous++; continue; }
-    events.push({
-      rover: g.rover,
-      date: g.date,
-      driver: [...g.drivers][0],
-      total: g.total,
-      interval: g.interval,
-      minute: g.minute
-    });
+    if (g.driverList.length === 0){ statAutoNoDriver++; continue; }
+
+    if (g.driverList.length === 1){
+      events.push({
+        rover: g.rover,
+        date: g.date,
+        driver: g.driverList[0],
+        total: g.total,
+        interval: g.interval,
+        minute: g.minute
+      });
+      statWithDriver++;
+      continue;
+    }
+
+    // спорная группа
+    statAmbiguous++;
+    if (giveToLeft){
+      const from = g.driverList[0];          // ушедший — получает время
+      const toList = g.driverList.slice(1);  // пришедшие — были в группе
+
+      events.push({
+        rover: g.rover,
+        date: g.date,
+        driver: from,
+        total: g.total,
+        interval: g.interval,
+        minute: g.minute
+      });
+      statAmbiguousGifted++;
+
+      // фиксируем передачу: ушедший -> каждый пришедший
+      for (const to of toList){
+        transfers.push({
+          from,
+          to,
+          date: g.date,
+          total: g.total,
+          interval: g.interval,
+          minute: g.minute
+        });
+      }
+    }
   }
 
   diag.push('');
-  diag.push(`Событий AUTO с водителем: ${events.length}`);
-  diag.push(`Спорных групп (несколько логинов): ${ambiguous}`);
-  diag.push(`AUTO без логина: ${autoNoDriver}`);
+  diag.push(`Событий AUTO с водителем: ${events.length - statAmbiguousGifted}`);
+  diag.push(`Спорных групп (несколько логинов): ${statAmbiguous}`);
+  if (giveToLeft){
+    diag.push(`Из них отдано ушедшим со смены: ${statAmbiguousGifted}`);
+  } else {
+    diag.push(`Спорные группы пропущены (включите чекбокс, чтобы отдать ушедшим)`);
+  }
+  diag.push(`AUTO без логина: ${statAutoNoDriver}`);
 
   if (!events.length){
     statusEl.textContent = diag.join('\n') + '\n\nНЕ удалось найти ни одного события AUTO с водителем.';
@@ -909,6 +1003,60 @@ function renderRatingKpd(containerId, rows, sumKey, kpdKey){
   document.getElementById(containerId).innerHTML = html;
 }
 
+/* ---------- передачи спорного времени ---------- */
+function renderTransfers(fromStr, toStr){
+  // фильтр по периоду
+  const from = fromStr ? new Date(fromStr + 'T00:00:00') : null;
+  const to   = toStr   ? new Date(toStr   + 'T23:59:59') : null;
+
+  const filtered = transfers.filter(t => {
+    if (from && t.date < from) return false;
+    if (to   && t.date > to)   return false;
+    return true;
+  });
+
+  if (!filtered.length){
+    transfersDivider.style.display = 'none';
+    transfersSection.style.display = 'none';
+    transfersBody.innerHTML = '';
+    return;
+  }
+
+  // агрегируем по паре (from -> to)
+  const map = new Map(); // key -> {from, to, count, total, interval, minute}
+  for (const t of filtered){
+    const key = t.from + '||' + t.to;
+    let cur = map.get(key);
+    if (!cur){
+      cur = { from: t.from, to: t.to, count: 0, total: 0, interval: 0, minute: 0 };
+      map.set(key, cur);
+    }
+    cur.count += 1;
+    cur.total    += t.total;
+    cur.interval += t.interval;
+    cur.minute   += t.minute;
+  }
+
+  const rows = [...map.values()].sort((a,b) => b.total - a.total);
+
+  let html = '';
+  rows.forEach((r, i) => {
+    html += `<tr>
+      <td>${i+1}</td>
+      <td class="from">${r.from}</td>
+      <td class="to">${r.to}</td>
+      <td class="num">${r.count}</td>
+      <td class="num">${r.total.toFixed(1)}</td>
+      <td class="num">${(r.total/60).toFixed(2)}</td>
+      <td class="num">${i+1}</td>
+    </tr>`;
+  });
+
+  transfersBody.innerHTML = html;
+  transfersDivider.style.display = 'block';
+  transfersSection.style.display = 'block';
+}
+
 /* ---------- рендер ---------- */
 function render(){
   if (!events.length){ statusEl.textContent = 'Сначала загрузите файл.'; return; }
@@ -930,6 +1078,8 @@ function render(){
   renderRatingKpd('ratingTotalByKpd',    rows, 'sumTotal',    'kpdTotal');
   renderRatingKpd('ratingIntervalByKpd', rows, 'sumInterval', 'kpdInterval');
   renderRatingKpd('ratingMinuteByKpd',   rows, 'sumMinute',   'kpdMinute');
+
+  renderTransfers(fromStr, toStr);
 }
 
 /* ---------- обработчики ---------- */
@@ -947,6 +1097,12 @@ document.getElementById('file').addEventListener('change', async (e) => {
 
 [showTotalEl, showIntervalEl, showMinuteEl, skipZeroEl, sortByEl, shiftEl].forEach(el => {
   el.addEventListener('change', () => { if (events.length) render(); });
+});
+
+// переключение чекбокса спорного времени требует перечитать файл
+giveToLeftEl.addEventListener('change', async () => {
+  if (!events.length) return;
+  statusEl.textContent = 'Изменили правило для спорных групп — перезагрузите файл, чтобы применить.';
 });
 
 popMonth = new Date();
