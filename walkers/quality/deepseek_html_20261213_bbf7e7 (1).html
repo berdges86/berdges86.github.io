@@ -1,0 +1,931 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>AUTO по водителю — рейтинги по режимам и КПД</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+<style>
+  :root { --brand:#2b6cb0; --brand-dark:#245a94; --muted:#e2e8f0; --muted-dark:#cbd5e0;
+          --c-total:#3cb44b; --c-int:#e6194b; --c-min:#f58231; }
+  body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #222; }
+  h1 { font-size: 20px; margin-bottom: 4px; }
+  .sub { color: #666; font-size: 13px; margin-bottom: 16px; }
+
+  .panel { display: flex; flex-wrap: wrap; gap: 14px; align-items: end;
+           padding: 14px; background: #f6f7f9; border-radius: 10px; margin-bottom: 12px; }
+  .panel label { display: flex; flex-direction: column; font-size: 12px; color: #555; gap: 4px; }
+  .panel input[type="number"], .panel input[type="file"], .panel select { font-size: 13px; padding: 5px 7px; }
+  .panel .check { flex-direction: row; align-items: center; gap: 8px; }
+  .panel .check input { width: 16px; height: 16px; }
+
+  .period-row { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
+  .period-input { position: relative; }
+  .period-btn { padding: 8px 14px; font-size: 13px; border: 1px solid #cbd5e0; background: #fff;
+                border-radius: 8px; cursor: pointer; min-width: 240px; text-align: left; color: #2d3748; }
+  .period-btn:hover { border-color: var(--brand); }
+  .period-btn small { color: #718096; display: block; font-size: 11px; }
+  .period-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 50;
+                background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
+                box-shadow: 0 10px 30px rgba(0,0,0,.12); padding: 12px; width: 320px; display: none; }
+  .period-pop.open { display: block; }
+  .pop-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .pop-tabs button { flex: 1; padding: 6px 8px; font-size: 12px; border: 0; border-radius: 6px;
+                     background: var(--muted); color: #2d3748; cursor: pointer; }
+  .pop-tabs button.active { background: var(--brand); color: #fff; }
+  .pop-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .pop-nav button { background: none; border: 0; font-size: 18px; cursor: pointer; padding: 2px 10px;
+                    border-radius: 6px; color: #2d3748; }
+  .pop-nav button:hover { background: #edf2f7; }
+  .pop-title { font-size: 13px; font-weight: 600; }
+  .grid-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .grid-months button { padding: 10px 6px; border: 0; background: #f7fafc; border-radius: 8px;
+                        font-size: 12px; cursor: pointer; color: #2d3748; }
+  .grid-months button:hover { background: #edf2f7; }
+  .grid-months button.active { background: var(--brand); color: #fff; }
+  .grid-quarters { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .grid-quarters button { padding: 18px 6px; border: 0; background: #f7fafc; border-radius: 8px;
+                          font-size: 14px; font-weight: 600; cursor: pointer; color: #2d3748; }
+  .grid-quarters button:hover { background: #edf2f7; }
+  .grid-quarters button.active { background: var(--brand); color: #fff; }
+  .grid-days { display: grid; grid-template-columns: repeat(7, 36px); gap: 2px; }
+  .dow { font-size: 11px; color: #718096; text-align: center; line-height: 26px; }
+  .day { width: 36px; height: 30px; line-height: 30px; text-align: center; font-size: 12px;
+         border-radius: 6px; cursor: pointer; color: #2d3748; }
+  .day:hover { background: #edf2f7; }
+  .day.muted { color: #cbd5e0; cursor: default; }
+  .day.muted:hover { background: none; }
+  .day.in-range { background: #bee3f8; }
+  .day.start, .day.end { background: var(--brand); color: #fff; }
+  .pop-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .pop-actions button { padding: 6px 12px; font-size: 12px; border-radius: 6px; border: 0; cursor: pointer; }
+  .pop-actions .clear { background: var(--muted); color: #2d3748; }
+  .pop-actions .clear:hover { background: var(--muted-dark); }
+
+  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .presets button { padding: 6px 12px; font-size: 12px; border: 0; border-radius: 7px;
+                    background: var(--muted); color: #2d3748; cursor: pointer; }
+  .presets button:hover { background: var(--muted-dark); }
+
+  #status { font-size: 13px; color: #555; margin-bottom: 10px; min-height: 18px; white-space: pre-line; }
+  .chart-wrap { position: relative; height: 60vh; min-height: 420px; }
+  .hint { font-size: 12px; color: #777; margin-top: 8px; }
+  .legend-note { font-size: 12px; color: #555; margin-top: 6px; }
+  .swatch { display:inline-block; width:11px; height:11px; border-radius:2px; margin:0 4px 0 10px; vertical-align:middle; }
+
+  /* ---------- рейтинги ---------- */
+  .ratings-section { margin-top: 18px; }
+  .ratings-title { font-size: 14px; font-weight: 700; margin: 0 0 8px 0; }
+  .ratings-sub { font-size: 12px; color: #718096; margin-bottom: 8px; }
+  .ratings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .rating-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; background: #fff; }
+  .rating-card h3 { margin: 0 0 8px 0; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .rating-card .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px;
+                      color: #fff; }
+  .rating-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  .rating-table th, .rating-table td { padding: 4px 6px; border-bottom: 1px solid #f1f5f9; text-align: left; }
+  .rating-table th { color: #718096; font-weight: 600; }
+  .rating-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .rating-table tr:last-child td { border-bottom: 0; }
+  .divider { height: 1px; background: #e2e8f0; margin: 18px 0; }
+  @media (max-width: 900px){ .ratings { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<h1>AUTO по водителю — рейтинги по режимам и КПД</h1>
+<div class="sub">
+  Сменный день = уникальная дата с событием AUTO. Сначала график, затем рейтинг по собранным режимам (сумма часов),
+  затем рейтинг по КПД (сумма режима / доступное время).
+</div>
+
+<div class="panel">
+  <label>Файл (.xlsx / .csv)
+    <input type="file" id="file" accept=".xlsx,.xls,.csv">
+  </label>
+  <label>Смена, мин <input type="number" id="shift" value="240" min="1" step="1" style="width:80px"></label>
+  <label class="check"><input type="checkbox" id="showTotal" checked> AUTO (общий)</label>
+  <label class="check"><input type="checkbox" id="showInterval" checked> AUTO (&gt;15 сек)</label>
+  <label class="check"><input type="checkbox" id="showMinute" checked> AUTO (&gt;1 мин)</label>
+  <label class="check"><input type="checkbox" id="skipZero"> Не считать дни с 0 AUTO как смену</label>
+  <label>Сортировать по
+    <select id="sortBy">
+      <option value="available" selected>Доступное время</option>
+      <option value="kpdTotal">КПД (общий AUTO)</option>
+      <option value="kpdInterval">КПД (&gt;15 сек)</option>
+      <option value="kpdMinute">КПД (&gt;1 мин)</option>
+      <option value="sumTotal">Сумма AUTO (общий)</option>
+      <option value="sumInterval">Сумма AUTO (&gt;15 сек)</option>
+      <option value="sumMinute">Сумма AUTO (&gt;1 мин)</option>
+      <option value="name">По имени</option>
+    </select>
+  </label>
+</div>
+
+<div class="period-row">
+  <div class="period-input">
+    <button class="period-btn" id="periodBtn">
+      <small>Период</small>
+      <span id="periodLabel">не выбран</span>
+    </button>
+    <div class="period-pop" id="periodPop">
+      <div class="pop-tabs">
+        <button data-tab="months" class="active">Месяцы</button>
+        <button data-tab="days">Даты</button>
+        <button data-tab="quarters">Кварталы</button>
+      </div>
+      <div id="popContent"></div>
+      <div class="pop-actions">
+        <button class="clear" id="popClear">Сбросить</button>
+      </div>
+    </div>
+  </div>
+  <div class="presets">
+    <button data-preset="week">Неделя</button>
+    <button data-preset="month">Месяц</button>
+    <button data-preset="quarter">Квартал</button>
+    <button data-preset="year">Год</button>
+    <button data-preset="all">Весь файл</button>
+  </div>
+</div>
+
+<div id="status">Файл не загружен.</div>
+
+<!-- 1. ГРАФИК -->
+<div class="chart-wrap"><canvas id="chart"></canvas></div>
+<div class="legend-note">
+  <span class="swatch" style="background:#4363d8"></span> доступное время
+  <span class="swatch" style="background:#3cb44b"></span> AUTO (общий)
+  <span class="swatch" style="background:#e6194b"></span> AUTO (&gt;15 сек)
+  <span class="swatch" style="background:#f58231"></span> AUTO (&gt;1 мин)
+  · подпись сверху — зафиксированные часы AUTO
+</div>
+<div class="hint">Тултип: значения в минутах и часах, сменные дни, доступно, КПД по каждому типу.</div>
+
+<div class="divider"></div>
+
+<!-- 2. РЕЙТИНГ ПО СОБРАННЫМ РЕЖИМАМ -->
+<section class="ratings-section">
+  <h2 class="ratings-title">Рейтинг по собранным режимам</h2>
+  <div class="ratings-sub">Сумма часов AUTO за выбранный период, сортировка по часам (убывание).</div>
+  <div class="ratings">
+    <div class="rating-card">
+      <h3>AUTO (общий) <span class="tag" style="background:#3cb44b">часы</span></h3>
+      <div id="ratingTotalByHours"></div>
+    </div>
+    <div class="rating-card">
+      <h3>AUTO (&gt;15 сек) <span class="tag" style="background:#e6194b">часы</span></h3>
+      <div id="ratingIntervalByHours"></div>
+    </div>
+    <div class="rating-card">
+      <h3>AUTO (&gt;1 мин) <span class="tag" style="background:#f58231">часы</span></h3>
+      <div id="ratingMinuteByHours"></div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- 3. РЕЙТИНГ ПО КПД -->
+<section class="ratings-section">
+  <h2 class="ratings-title">Рейтинг по КПД</h2>
+  <div class="ratings-sub">КПД = сумма часов режима / доступное время × 100%. Сортировка по КПД (убывание).</div>
+  <div class="ratings">
+    <div class="rating-card">
+      <h3>AUTO (общий) <span class="tag" style="background:#3cb44b">КПД</span></h3>
+      <div id="ratingTotalByKpd"></div>
+    </div>
+    <div class="rating-card">
+      <h3>AUTO (&gt;15 сек) <span class="tag" style="background:#e6194b">КПД</span></h3>
+      <div id="ratingIntervalByKpd"></div>
+    </div>
+    <div class="rating-card">
+      <h3>AUTO (&gt;1 мин) <span class="tag" style="background:#f58231">КПД</span></h3>
+      <div id="ratingMinuteByKpd"></div>
+    </div>
+  </div>
+</section>
+
+<script>
+/* ---------- состояние ---------- */
+let events = [];
+let chart = null;
+let minDate = null, maxDate = null;
+
+let rangeStart = null;
+let rangeEnd   = null;
+let pickMode   = 'start';
+
+let popTab   = 'months';
+let popMonth = null;
+let monthsViewYear = null;
+
+const statusEl = document.getElementById('status');
+const shiftEl  = document.getElementById('shift');
+const showTotalEl    = document.getElementById('showTotal');
+const showIntervalEl = document.getElementById('showInterval');
+const showMinuteEl   = document.getElementById('showMinute');
+const skipZeroEl     = document.getElementById('skipZero');
+const sortByEl       = document.getElementById('sortBy');
+const canvas = document.getElementById('chart');
+
+const periodBtn   = document.getElementById('periodBtn');
+const periodPop   = document.getElementById('periodPop');
+const periodLabel = document.getElementById('periodLabel');
+const popContent  = document.getElementById('popContent');
+
+/* ---------- утилиты ---------- */
+function norm(s){ return String(s ?? '').trim().toLowerCase().replace(/\s+/g,' '); }
+
+function findKey(obj, candidates){
+  const keys = Object.keys(obj);
+  for (const c of candidates){
+    const k = keys.find(k => norm(k) === c);
+    if (k) return k;
+  }
+  for (const c of candidates){
+    const k = keys.find(k => {
+      const nk = norm(k);
+      if (!nk.includes(c)) return false;
+      if (c === 'водитель' && nk.includes('rover')) return false;
+      return true;
+    });
+    if (k) return k;
+  }
+  return null;
+}
+
+function toDate(v){
+  if (v == null || v === '') return null;
+  if (v instanceof Date && !isNaN(v)) return v;
+  if (typeof v === 'number'){
+    const d = XLSX.SSF.parse_date_code(v);
+    if (d) return new Date(d.y, d.m - 1, d.d, d.H || 0, d.M || 0, Math.floor(d.S || 0));
+  }
+  const s = String(v).trim();
+  let d = new Date(s.replace(' ', 'T'));
+  if (!isNaN(d)) return d;
+  const m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(?:[ T](\d{1,2}):(\d{2}))?/);
+  if (m) return new Date(+m[3], +m[2]-1, +m[1], +(m[4]||0), +(m[5]||0));
+  d = new Date(s);
+  return isNaN(d) ? null : d;
+}
+
+function toNum(v){
+  if (v == null || v === '') return 0;
+  if (typeof v === 'number') return v;
+  const n = parseFloat(String(v).replace(',', '.').replace(/[^\d.\-]/g,''));
+  return isNaN(n) ? 0 : n;
+}
+
+function ymd(d){
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
+
+function sameDay(a,b){
+  return a.getFullYear()===b.getFullYear() && a.getMonth()===b.getMonth() && a.getDate()===b.getDate();
+}
+
+function parseDriverFromRover(raw){
+  let s = String(raw ?? '').trim();
+  if (!s) return '';
+  s = s.replace(/\u00A0/g, ' ');
+  let m = s.match(/[—–―]\s*([^—–―]+)$/);
+  if (m){ const v = m[1].trim(); return (v && v!=='—' && v!=='–' && v!=='―') ? v : ''; }
+  m = s.match(/\s-\s*([^\-\s][^\-]*)$/);
+  if (m){ const v = m[1].trim(); return (v && v!=='-') ? v : ''; }
+  if (!/[—–―\-]/.test(s)) return s;
+  return '';
+}
+
+/* ---------- чтение файла ---------- */
+async function readFile(file){
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { cellDates: true });
+  const ws = wb.Sheets[wb.SheetNames[0]];
+  const json = XLSX.utils.sheet_to_json(ws, { defval: '' });
+  if (!json.length) throw new Error('Лист пустой');
+
+  const sample = json[0];
+  const kRover   = findKey(sample, ['rover']);
+  const kRV      = findKey(sample, ['rover — водитель', 'rover - водитель', 'rover–водитель']);
+  const kDate    = findKey(sample, ['день', 'date', 'дата']);
+  const kDriver  = findKey(sample, ['водитель', 'driver']);
+  const kMode    = findKey(sample, ['rides_modes_mode', 'mode', 'режим']);
+  const kMinutes = findKey(sample, ['время движения в auto, мин', 'время движения в auto', 'auto', 'minutes', 'мин']);
+  const kInterval = findKey(sample, [
+    'время в auto, мин (интервалы >15 сек)',
+    'время в auto, мин (интервалы > 15 сек)',
+    'интервалы >15 сек',
+    'интервалы > 15 сек'
+  ]);
+  const kMinute = findKey(sample, [
+    'время в auto, мин (интервалы >1 минуты)',
+    'время в auto, мин (интервалы > 1 минуты)',
+    'интервалы >1 минуты',
+    'интервалы > 1 минуты'
+  ]);
+
+  const hasSeparateDriver = kDriver && kDriver !== kRV;
+
+  const diag = [];
+  diag.push('Колонки найдены:');
+  diag.push(`  rover: ${kRover || '—'}`);
+  diag.push(`  Rover — водитель: ${kRV || '—'}`);
+  diag.push(`  День: ${kDate || '—'}`);
+  diag.push(`  Водитель (отдельная): ${hasSeparateDriver ? kDriver : '—'}`);
+  diag.push(`  rides_modes_mode: ${kMode || '—'}`);
+  diag.push(`  Время AUTO (общий): ${kMinutes || '—'}`);
+  diag.push(`  Время AUTO (>15 сек): ${kInterval || '—'}`);
+  diag.push(`  Время AUTO (>1 мин): ${kMinute || '—'}`);
+
+  if (!kDate || !kMinutes){
+    statusEl.textContent = diag.join('\n') + '\n\nНЕ найдены обязательные колонки "День" и "Время движения в AUTO, мин".';
+    return;
+  }
+  if (!hasSeparateDriver && !kRV){
+    statusEl.textContent = diag.join('\n') + '\n\nНЕ найдены "Водитель" / "Rover — водитель".';
+    return;
+  }
+
+  const groups = new Map();
+  let rowsWithDate = 0, rowsWithAuto = 0, rowsWithDriver = 0;
+
+  for (const r of json){
+    const d = toDate(r[kDate]);
+    if (!d) continue;
+    rowsWithDate++;
+
+    const rover = kRover ? String(r[kRover] ?? '').trim() : '';
+    const key = rover + '|' + d.getTime();
+
+    let g = groups.get(key);
+    if (!g){
+      g = { rover, date: d, drivers: new Set(), total: 0, interval: 0, minute: 0, hasAuto: false };
+      groups.set(key, g);
+    }
+
+    const modeNorm = kMode ? norm(r[kMode]) : '';
+    const total    = toNum(r[kMinutes]);
+    const interval = kInterval ? toNum(r[kInterval]) : total;
+    const minute   = kMinute   ? toNum(r[kMinute])   : total;
+
+    const isAuto = (modeNorm === 'auto') || (!kMode && total > 0);
+    if (isAuto){
+      g.total    += total;
+      g.interval += interval;
+      g.minute   += minute;
+      g.hasAuto = true;
+      rowsWithAuto++;
+    }
+
+    let drv = '';
+    if (hasSeparateDriver) drv = String(r[kDriver] ?? '').trim();
+    if (!drv && kRV) drv = parseDriverFromRover(r[kRV]);
+    if (drv){ g.drivers.add(drv); rowsWithDriver++; }
+  }
+
+  diag.push('');
+  diag.push(`Строк с датой: ${rowsWithDate}`);
+  diag.push(`Строк AUTO: ${rowsWithAuto}`);
+  diag.push(`Строк с логином: ${rowsWithDriver}`);
+  diag.push(`Групп (rover+время): ${groups.size}`);
+
+  events = [];
+  let ambiguous = 0, autoNoDriver = 0;
+  for (const g of groups.values()){
+    if (!g.hasAuto) continue;
+    if (g.drivers.size === 0){ autoNoDriver++; continue; }
+    if (g.drivers.size > 1){ ambiguous++; continue; }
+    events.push({
+      rover: g.rover,
+      date: g.date,
+      driver: [...g.drivers][0],
+      total: g.total,
+      interval: g.interval,
+      minute: g.minute
+    });
+  }
+
+  diag.push('');
+  diag.push(`Событий AUTO с водителем: ${events.length}`);
+  diag.push(`Спорных групп (несколько логинов): ${ambiguous}`);
+  diag.push(`AUTO без логина: ${autoNoDriver}`);
+
+  if (!events.length){
+    statusEl.textContent = diag.join('\n') + '\n\nНЕ удалось найти ни одного события AUTO с водителем.';
+    return;
+  }
+
+  const times = events.map(e => e.date.getTime());
+  minDate = new Date(Math.min(...times));
+  maxDate = new Date(Math.max(...times));
+
+  rangeStart = new Date(minDate);
+  rangeEnd   = new Date(maxDate);
+  pickMode   = 'start';
+  popMonth   = new Date(minDate.getFullYear(), minDate.getMonth(), 1);
+  monthsViewYear = minDate.getFullYear();
+
+  statusEl.textContent = diag.join('\n') + `\nПериод в файле: ${ymd(minDate)} … ${ymd(maxDate)}`;
+  updatePeriodLabel();
+  renderPopContent();
+  render();
+}
+
+/* ---------- календарь ---------- */
+function openPop(){ periodPop.classList.add('open'); renderPopContent(); }
+function closePop(){ periodPop.classList.remove('open'); }
+
+periodBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  if (periodPop.classList.contains('open')) closePop();
+  else openPop();
+});
+document.addEventListener('click', (e) => {
+  if (!periodPop.contains(e.target) && e.target !== periodBtn) closePop();
+});
+
+document.querySelectorAll('.pop-tabs button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.pop-tabs button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    popTab = btn.dataset.tab;
+    renderPopContent();
+  });
+});
+
+function updatePeriodLabel(){
+  if (rangeStart && rangeEnd){
+    periodLabel.textContent = `${ymd(rangeStart)} — ${ymd(rangeEnd)}`;
+  } else if (rangeStart){
+    periodLabel.textContent = `${ymd(rangeStart)} — выберите конец`;
+  } else {
+    periodLabel.textContent = 'не выбран';
+  }
+}
+
+function renderPopContent(){
+  popContent.innerHTML = '';
+  if (popTab === 'months')        renderMonthsTab();
+  else if (popTab === 'quarters') renderQuartersTab();
+  else                            renderDaysTab();
+}
+
+function renderMonthsTab(){
+  if (!monthsViewYear) monthsViewYear = new Date().getFullYear();
+
+  const nav = document.createElement('div');
+  nav.className = 'pop-nav';
+  nav.innerHTML = `<button id="yearPrev">‹</button><div class="pop-title">${monthsViewYear}</div><button id="yearNext">›</button>`;
+  popContent.appendChild(nav);
+  nav.querySelector('#yearPrev').onclick = () => { monthsViewYear--; renderMonthsTab(); };
+  nav.querySelector('#yearNext').onclick = () => { monthsViewYear++; renderMonthsTab(); };
+
+  const qGrid = document.createElement('div');
+  qGrid.className = 'grid-quarters';
+  qGrid.style.marginBottom = '10px';
+  for (let q = 1; q <= 4; q++){
+    const btn = document.createElement('button');
+    btn.textContent = 'Q' + q;
+    if (rangeStart && rangeEnd && isQuarterSelected(monthsViewYear, q)) btn.classList.add('active');
+    btn.onclick = () => selectQuarter(monthsViewYear, q);
+    qGrid.appendChild(btn);
+  }
+  popContent.appendChild(qGrid);
+
+  const monthNames = ['Янв','Фев','Мар','Апр','Май','Июн','Июл','Авг','Сен','Окт','Ноя','Дек'];
+  const grid = document.createElement('div');
+  grid.className = 'grid-months';
+  monthNames.forEach((name, idx) => {
+    const btn = document.createElement('button');
+    btn.textContent = name;
+    if (rangeStart && rangeEnd && isMonthSelected(monthsViewYear, idx)) btn.classList.add('active');
+    btn.onclick = () => selectMonth(monthsViewYear, idx);
+    grid.appendChild(btn);
+  });
+  popContent.appendChild(grid);
+}
+
+function isMonthSelected(year, monthIdx){
+  const s = new Date(year, monthIdx, 1);
+  const e = new Date(year, monthIdx + 1, 0);
+  return rangeStart <= e && rangeEnd >= s;
+}
+function isQuarterSelected(year, q){
+  const sm = (q - 1) * 3;
+  const s = new Date(year, sm, 1);
+  const e = new Date(year, sm + 3, 0);
+  return rangeStart <= e && rangeEnd >= s;
+}
+
+function selectMonth(year, monthIdx){
+  rangeStart = new Date(year, monthIdx, 1);
+  rangeEnd   = new Date(year, monthIdx + 1, 0);
+  pickMode   = 'start';
+  updatePeriodLabel(); closePop(); render();
+}
+function selectQuarter(year, q){
+  const sm = (q - 1) * 3;
+  rangeStart = new Date(year, sm, 1);
+  rangeEnd   = new Date(year, sm + 3, 0);
+  pickMode   = 'start';
+  updatePeriodLabel(); closePop(); render();
+}
+
+function renderQuartersTab(){
+  if (!monthsViewYear) monthsViewYear = new Date().getFullYear();
+
+  const nav = document.createElement('div');
+  nav.className = 'pop-nav';
+  nav.innerHTML = `<button id="yearPrevQ">‹</button><div class="pop-title">${monthsViewYear}</div><button id="yearNextQ">›</button>`;
+  popContent.appendChild(nav);
+  nav.querySelector('#yearPrevQ').onclick = () => { monthsViewYear--; renderQuartersTab(); };
+  nav.querySelector('#yearNextQ').onclick = () => { monthsViewYear++; renderQuartersTab(); };
+
+  const grid = document.createElement('div');
+  grid.className = 'grid-quarters';
+  for (let q = 1; q <= 4; q++){
+    const btn = document.createElement('button');
+    btn.textContent = 'Q' + q;
+    if (rangeStart && rangeEnd && isQuarterSelected(monthsViewYear, q)) btn.classList.add('active');
+    btn.onclick = () => selectQuarter(monthsViewYear, q);
+    grid.appendChild(btn);
+  }
+  popContent.appendChild(grid);
+}
+
+const DOW = ['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+
+function renderDaysTab(){
+  if (!popMonth) popMonth = new Date((rangeStart || new Date()).getFullYear(), (rangeStart || new Date()).getMonth(), 1);
+
+  const nav = document.createElement('div');
+  nav.className = 'pop-nav';
+  const monthNames = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+  nav.innerHTML = `<button id="mPrev">‹</button><div class="pop-title">${monthNames[popMonth.getMonth()]} ${popMonth.getFullYear()}</div><button id="mNext">›</button>`;
+  popContent.appendChild(nav);
+  nav.querySelector('#mPrev').onclick = () => { popMonth = new Date(popMonth.getFullYear(), popMonth.getMonth() - 1, 1); renderDaysTab(); };
+  nav.querySelector('#mNext').onclick = () => { popMonth = new Date(popMonth.getFullYear(), popMonth.getMonth() + 1, 1); renderDaysTab(); };
+
+  const grid = document.createElement('div');
+  grid.className = 'grid-days';
+  DOW.forEach(d => {
+    const el = document.createElement('div');
+    el.className = 'dow';
+    el.textContent = d;
+    grid.appendChild(el);
+  });
+
+  const first = new Date(popMonth.getFullYear(), popMonth.getMonth(), 1);
+  const startDow = (first.getDay() + 6) % 7;
+  const daysInMonth = new Date(popMonth.getFullYear(), popMonth.getMonth() + 1, 0).getDate();
+
+  for (let i = 0; i < startDow; i++){
+    const el = document.createElement('div');
+    el.className = 'day muted';
+    grid.appendChild(el);
+  }
+
+  for (let day = 1; day <= daysInMonth; day++){
+    const d = new Date(popMonth.getFullYear(), popMonth.getMonth(), day);
+    const el = document.createElement('div');
+    el.className = 'day';
+    el.textContent = day;
+
+    if (rangeStart && rangeEnd){
+      const t = d.getTime();
+      const s = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), rangeStart.getDate()).getTime();
+      const e = new Date(rangeEnd.getFullYear(), rangeEnd.getMonth(), rangeEnd.getDate()).getTime();
+      if (t >= s && t <= e) el.classList.add('in-range');
+      if (sameDay(d, rangeStart)) el.classList.add('start');
+      if (sameDay(d, rangeEnd)) el.classList.add('end');
+    } else if (rangeStart){
+      if (sameDay(d, rangeStart)) el.classList.add('start');
+    }
+
+    el.onclick = () => {
+      if (pickMode === 'start' || !rangeStart){
+        rangeStart = d;
+        rangeEnd = null;
+        pickMode = 'end';
+      } else {
+        if (d < rangeStart){ rangeEnd = rangeStart; rangeStart = d; }
+        else rangeEnd = d;
+        pickMode = 'start';
+        closePop();
+        render();
+      }
+      updatePeriodLabel();
+      renderDaysTab();
+    };
+
+    grid.appendChild(el);
+  }
+  popContent.appendChild(grid);
+}
+
+document.getElementById('popClear').addEventListener('click', () => {
+  rangeStart = null;
+  rangeEnd   = null;
+  pickMode   = 'start';
+  updatePeriodLabel();
+  renderPopContent();
+});
+
+/* ---------- пресеты ---------- */
+function applyPreset(preset){
+  if (!events.length) return;
+  if (preset === 'all'){
+    rangeStart = new Date(minDate);
+    rangeEnd   = new Date(maxDate);
+  } else {
+    const end = new Date(maxDate);
+    const start = new Date(end);
+    if (preset === 'week')    start.setDate(end.getDate() - 6);
+    if (preset === 'month')   start.setMonth(end.getMonth() - 1);
+    if (preset === 'quarter') start.setMonth(end.getMonth() - 3);
+    if (preset === 'year')    start.setFullYear(end.getFullYear() - 1);
+    rangeStart = start < minDate ? new Date(minDate) : start;
+    rangeEnd   = end;
+  }
+  pickMode = 'start';
+  popMonth = new Date(rangeStart.getFullYear(), rangeStart.getMonth(), 1);
+  monthsViewYear = rangeStart.getFullYear();
+  updatePeriodLabel();
+  render();
+}
+
+document.querySelectorAll('.presets button').forEach(btn => {
+  btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+});
+
+/* ---------- агрегация ---------- */
+function aggregate(fromStr, toStr, shiftMin, skipZero){
+  const from = fromStr ? new Date(fromStr + 'T00:00:00') : null;
+  const to   = toStr   ? new Date(toStr   + 'T23:59:59') : null;
+
+  const byDriverDay = new Map();
+  for (const e of events){
+    if (from && e.date < from) continue;
+    if (to   && e.date > to)   continue;
+    let dmap = byDriverDay.get(e.driver);
+    if (!dmap){ dmap = new Map(); byDriverDay.set(e.driver, dmap); }
+    const day = ymd(e.date);
+    let cur = dmap.get(day);
+    if (!cur){ cur = { total: 0, interval: 0, minute: 0 }; dmap.set(day, cur); }
+    cur.total    += e.total;
+    cur.interval += e.interval;
+    cur.minute   += e.minute;
+  }
+
+  const rows = [];
+  for (const [driver, dmap] of byDriverDay){
+    let sumTotal = 0, sumInterval = 0, sumMinute = 0;
+    let sessions = 0, sessionsNonZero = 0;
+    for (const v of dmap.values()){
+      sumTotal    += v.total;
+      sumInterval += v.interval;
+      sumMinute   += v.minute;
+      sessions++;
+      if (v.total !== 0 || v.interval !== 0 || v.minute !== 0) sessionsNonZero++;
+    }
+    const sessionsUsed = skipZero ? sessionsNonZero : sessions;
+    const available = sessionsUsed * shiftMin;
+
+    const kpdTotal    = available > 0 ? (sumTotal    / available) * 100 : 0;
+    const kpdInterval = available > 0 ? (sumInterval / available) * 100 : 0;
+    const kpdMinute   = available > 0 ? (sumMinute   / available) * 100 : 0;
+
+    rows.push({
+      driver,
+      sumTotal, sumInterval, sumMinute,
+      sessions: sessionsUsed,
+      available,
+      kpdTotal, kpdInterval, kpdMinute
+    });
+  }
+  return rows;
+}
+
+function sortRows(rows, sortBy){
+  const arr = rows.slice();
+  switch (sortBy){
+    case 'available':   arr.sort((a,b) => b.available - a.available); break;
+    case 'kpdTotal':    arr.sort((a,b) => b.kpdTotal - a.kpdTotal || b.sumTotal - a.sumTotal); break;
+    case 'kpdInterval': arr.sort((a,b) => b.kpdInterval - a.kpdInterval || b.sumInterval - a.sumInterval); break;
+    case 'kpdMinute':   arr.sort((a,b) => b.kpdMinute - a.kpdMinute || b.sumMinute - a.sumMinute); break;
+    case 'sumTotal':    arr.sort((a,b) => b.sumTotal - a.sumTotal); break;
+    case 'sumInterval': arr.sort((a,b) => b.sumInterval - a.sumInterval); break;
+    case 'sumMinute':   arr.sort((a,b) => b.sumMinute - a.sumMinute); break;
+    case 'name':        arr.sort((a,b) => a.driver.localeCompare(b.driver, 'ru')); break;
+  }
+  return arr;
+}
+
+/* ---------- график ---------- */
+function drawChart(rows, fromStr, toStr, sortBy){
+  const labels    = rows.map(r => r.driver);
+  const available = rows.map(r => +r.available.toFixed(2));
+  const sumTotal    = rows.map(r => +r.sumTotal.toFixed(2));
+  const sumInterval = rows.map(r => +r.sumInterval.toFixed(2));
+  const sumMinute   = rows.map(r => +r.sumMinute.toFixed(2));
+
+  const showTotal    = showTotalEl.checked;
+  const showInterval = showIntervalEl.checked;
+  const showMinute   = showMinuteEl.checked;
+
+  const datasets = [
+    {
+      label: 'Доступное время',
+      data: available,
+      backgroundColor: 'rgba(67,99,216,0.22)',
+      borderColor: 'rgba(67,99,216,0.6)',
+      borderWidth: 1,
+      borderRadius: 4,
+      order: 4
+    }
+  ];
+  const labelIdxs = [];
+  let nextIdx = 1;
+
+  if (showTotal){
+    datasets.push({
+      label: 'AUTO (общий)',
+      data: sumTotal,
+      backgroundColor: '#3cb44b',
+      borderColor: '#3cb44b',
+      borderWidth: 1, borderRadius: 4, order: 3
+    });
+    labelIdxs.push(nextIdx++);
+  }
+  if (showInterval){
+    datasets.push({
+      label: 'AUTO (>15 сек)',
+      data: sumInterval,
+      backgroundColor: '#e6194b',
+      borderColor: '#e6194b',
+      borderWidth: 1, borderRadius: 4, order: 2
+    });
+    labelIdxs.push(nextIdx++);
+  }
+  if (showMinute){
+    datasets.push({
+      label: 'AUTO (>1 мин)',
+      data: sumMinute,
+      backgroundColor: '#f58231',
+      borderColor: '#f58231',
+      borderWidth: 1, borderRadius: 4, order: 1
+    });
+    labelIdxs.push(nextIdx++);
+  }
+
+  const title = `AUTO по водителю — ${fromStr || 'начало'} … ${toStr || 'конец'} · сортировка: ${sortLabel(sortBy)}`;
+  if (chart) chart.destroy();
+  chart = new Chart(canvas, {
+    type: 'bar',
+    data: { labels, datasets },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      layout: { padding: { top: 30 } },
+      plugins: {
+        legend: { display: true, position: 'top' },
+        title: { display: true, text: title, font: { size: 15 } },
+        datalabels: {
+          anchor: 'end', align: 'end', offset: 3, clamp: true,
+          display: ctx => labelIdxs.includes(ctx.datasetIndex),
+          color: (ctx) => {
+            const ds = ctx.dataset.label;
+            if (ds.includes('общий')) return '#1f7a2f';
+            if (ds.includes('15'))    return '#a3001f';
+            return '#a3560f';
+          },
+          font: { size: 9, weight: '600' },
+          formatter: (v) => (v / 60).toFixed(1) + ' ч'
+        },
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const val = ctx.parsed.y;
+              return `${ctx.dataset.label}: ${val.toFixed(1)} мин (${(val/60).toFixed(2)} ч)`;
+            },
+            afterBody: ctx => {
+              const i = ctx[0].dataIndex;
+              return [
+                `Сменных дней: ${rows[i].sessions}`,
+                `КПД общий: ${rows[i].kpdTotal.toFixed(1)}%`,
+                `КПД >15 сек: ${rows[i].kpdInterval.toFixed(1)}%`,
+                `КПД >1 мин: ${rows[i].kpdMinute.toFixed(1)}%`
+              ];
+            }
+          }
+        }
+      },
+      scales: {
+        x: {
+          ticks: { autoSkip: false, maxRotation: 70, minRotation: 45, font: { size: 11 } },
+          grid: { display: false }
+        },
+        y: { beginAtZero: true, title: { display: true, text: 'Минуты' } }
+      }
+    },
+    plugins: [ChartDataLabels]
+  });
+}
+
+function sortLabel(sortBy){
+  switch (sortBy){
+    case 'available':   return 'доступное время';
+    case 'kpdTotal':    return 'КПД (общий)';
+    case 'kpdInterval': return 'КПД (>15 сек)';
+    case 'kpdMinute':   return 'КПД (>1 мин)';
+    case 'sumTotal':    return 'сумма AUTO (общий)';
+    case 'sumInterval': return 'сумма AUTO (>15 сек)';
+    case 'sumMinute':   return 'сумма AUTO (>1 мин)';
+    case 'name':        return 'имя';
+  }
+  return '';
+}
+
+/* ---------- рейтинги ---------- */
+function renderRatingHours(containerId, rows, sumKey){
+  const sorted = rows.slice().sort((a,b) => b[sumKey] - a[sumKey]);
+  let html = `<table class="rating-table">
+    <thead><tr><th>#</th><th>Водитель</th><th class="num">Часы</th></tr></thead><tbody>`;
+  sorted.forEach((r, i) => {
+    html += `<tr>
+      <td>${i+1}</td>
+      <td>${r.driver}</td>
+      <td class="num">${(r[sumKey]/60).toFixed(1)}</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById(containerId).innerHTML = html;
+}
+
+function renderRatingKpd(containerId, rows, sumKey, kpdKey){
+  const sorted = rows.slice().sort((a,b) => b[kpdKey] - a[kpdKey] || b[sumKey] - a[sumKey]);
+  let html = `<table class="rating-table">
+    <thead><tr><th>#</th><th>Водитель</th><th class="num">Часы</th><th class="num">КПД</th></tr></thead><tbody>`;
+  sorted.forEach((r, i) => {
+    html += `<tr>
+      <td>${i+1}</td>
+      <td>${r.driver}</td>
+      <td class="num">${(r[sumKey]/60).toFixed(1)}</td>
+      <td class="num">${r[kpdKey].toFixed(0)}%</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById(containerId).innerHTML = html;
+}
+
+/* ---------- рендер ---------- */
+function render(){
+  if (!events.length){ statusEl.textContent = 'Сначала загрузите файл.'; return; }
+  const shiftMin = +shiftEl.value || 240;
+  const skipZero = skipZeroEl.checked;
+  const sortBy   = sortByEl.value;
+
+  const fromStr = rangeStart ? ymd(rangeStart) : '';
+  const toStr   = rangeEnd   ? ymd(rangeEnd)   : '';
+
+  const rows = sortRows(aggregate(fromStr, toStr, shiftMin, skipZero), sortBy);
+
+  // 1. график
+  drawChart(rows, fromStr, toStr, sortBy);
+
+  // 2. рейтинг по собранным режимам (часы)
+  renderRatingHours('ratingTotalByHours',    rows, 'sumTotal');
+  renderRatingHours('ratingIntervalByHours', rows, 'sumInterval');
+  renderRatingHours('ratingMinuteByHours',   rows, 'sumMinute');
+
+  // 3. рейтинг по КПД
+  renderRatingKpd('ratingTotalByKpd',    rows, 'sumTotal',    'kpdTotal');
+  renderRatingKpd('ratingIntervalByKpd', rows, 'sumInterval', 'kpdInterval');
+  renderRatingKpd('ratingMinuteByKpd',   rows, 'sumMinute',   'kpdMinute');
+}
+
+/* ---------- обработчики ---------- */
+document.getElementById('file').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  if (!f) return;
+  statusEl.textContent = 'Читаю файл…';
+  try {
+    await readFile(f);
+  } catch (err){
+    statusEl.textContent = 'Ошибка: ' + err.message;
+    console.error(err);
+  }
+});
+
+[showTotalEl, showIntervalEl, showMinuteEl, skipZeroEl, sortByEl, shiftEl].forEach(el => {
+  el.addEventListener('change', () => { if (events.length) render(); });
+});
+
+popMonth = new Date();
+monthsViewYear = new Date().getFullYear();
+</script>
+</body>
+</html>
