@@ -2,136 +2,174 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>AUTO по водителю — рейтинги по режимам и КПД</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
 <style>
   :root { --brand:#2b6cb0; --brand-dark:#245a94; --muted:#e2e8f0; --muted-dark:#cbd5e0;
-          --c-total:#3cb44b; --c-int:#e6194b; --c-min:#f58231; }
-  body { font-family: system-ui, Arial, sans-serif; margin: 24px; color: #222; }
-  h1 { font-size: 20px; margin-bottom: 4px; }
-  .sub { color: #666; font-size: 13px; margin-bottom: 16px; }
+          --c-total:#3cb44b; --c-int:#e6194b; --c-min:#f58231; --c-5:#8e44ad; --c-10:#16a085; --c-cnt:#607d8b; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, Arial, sans-serif; margin: 16px; color: #222; }
+  h1 { font-size: 18px; margin: 0 0 4px 0; }
+  .sub { color: #666; font-size: 12px; margin-bottom: 12px; line-height: 1.35; }
 
-  .panel { display: flex; flex-wrap: wrap; gap: 14px; align-items: end;
-           padding: 14px; background: #f6f7f9; border-radius: 10px; margin-bottom: 12px; }
-  .panel label { display: flex; flex-direction: column; font-size: 12px; color: #555; gap: 4px; }
-  .panel input[type="number"], .panel input[type="file"], .panel select { font-size: 13px; padding: 5px 7px; }
-  .panel .check { flex-direction: row; align-items: center; gap: 8px; }
+  .panel { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: end;
+           padding: 10px 12px; background: #f6f7f9; border-radius: 10px; margin-bottom: 10px; }
+  .panel label { display: flex; flex-direction: column; font-size: 11px; color: #555; gap: 3px; }
+  .panel input[type="number"], .panel input[type="file"], .panel select {
+    font-size: 13px; padding: 5px 7px; border: 1px solid #cbd5e0; border-radius: 6px; background: #fff;
+  }
+  .panel .check { flex-direction: row; align-items: center; gap: 6px; font-size: 12px; color: #2d3748; }
   .panel .check input { width: 16px; height: 16px; }
 
-  .period-row { display: flex; gap: 12px; align-items: center; margin-bottom: 12px; flex-wrap: wrap; }
-  .period-input { position: relative; }
-  .period-btn { padding: 8px 14px; font-size: 13px; border: 1px solid #cbd5e0; background: #fff;
-                border-radius: 8px; cursor: pointer; min-width: 240px; text-align: left; color: #2d3748; }
+  .period-row { display: flex; gap: 10px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .period-input { position: relative; flex: 1 1 220px; }
+  .period-btn { padding: 8px 12px; font-size: 13px; border: 1px solid #cbd5e0; background: #fff;
+                border-radius: 8px; cursor: pointer; width: 100%; text-align: left; color: #2d3748; }
   .period-btn:hover { border-color: var(--brand); }
-  .period-btn small { color: #718096; display: block; font-size: 11px; }
+  .period-btn small { color: #718096; display: block; font-size: 10px; }
   .period-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 50;
                 background: #fff; border: 1px solid #e2e8f0; border-radius: 12px;
-                box-shadow: 0 10px 30px rgba(0,0,0,.12); padding: 12px; width: 320px; display: none; }
+                box-shadow: 0 10px 30px rgba(0,0,0,.12); padding: 10px; width: min(320px, 90vw); display: none; }
   .period-pop.open { display: block; }
-  .pop-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+  .pop-tabs { display: flex; gap: 6px; margin-bottom: 8px; }
   .pop-tabs button { flex: 1; padding: 6px 8px; font-size: 12px; border: 0; border-radius: 6px;
                      background: var(--muted); color: #2d3748; cursor: pointer; }
   .pop-tabs button.active { background: var(--brand); color: #fff; }
-  .pop-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  .pop-nav { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
   .pop-nav button { background: none; border: 0; font-size: 18px; cursor: pointer; padding: 2px 10px;
                     border-radius: 6px; color: #2d3748; }
   .pop-nav button:hover { background: #edf2f7; }
   .pop-title { font-size: 13px; font-weight: 600; }
   .grid-months { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
-  .grid-months button { padding: 10px 6px; border: 0; background: #f7fafc; border-radius: 8px;
+  .grid-months button { padding: 9px 4px; border: 0; background: #f7fafc; border-radius: 8px;
                         font-size: 12px; cursor: pointer; color: #2d3748; }
   .grid-months button:hover { background: #edf2f7; }
   .grid-months button.active { background: var(--brand); color: #fff; }
   .grid-quarters { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
-  .grid-quarters button { padding: 18px 6px; border: 0; background: #f7fafc; border-radius: 8px;
+  .grid-quarters button { padding: 16px 4px; border: 0; background: #f7fafc; border-radius: 8px;
                           font-size: 14px; font-weight: 600; cursor: pointer; color: #2d3748; }
   .grid-quarters button:hover { background: #edf2f7; }
   .grid-quarters button.active { background: var(--brand); color: #fff; }
-  .grid-days { display: grid; grid-template-columns: repeat(7, 36px); gap: 2px; }
-  .dow { font-size: 11px; color: #718096; text-align: center; line-height: 26px; }
-  .day { width: 36px; height: 30px; line-height: 30px; text-align: center; font-size: 12px;
+  .grid-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+  .dow { font-size: 10px; color: #718096; text-align: center; line-height: 22px; }
+  .day { height: 28px; line-height: 28px; text-align: center; font-size: 12px;
          border-radius: 6px; cursor: pointer; color: #2d3748; }
   .day:hover { background: #edf2f7; }
   .day.muted { color: #cbd5e0; cursor: default; }
   .day.muted:hover { background: none; }
   .day.in-range { background: #bee3f8; }
   .day.start, .day.end { background: var(--brand); color: #fff; }
-  .pop-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+  .pop-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
   .pop-actions button { padding: 6px 12px; font-size: 12px; border-radius: 6px; border: 0; cursor: pointer; }
   .pop-actions .clear { background: var(--muted); color: #2d3748; }
   .pop-actions .clear:hover { background: var(--muted-dark); }
 
-  .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
-  .presets button { padding: 6px 12px; font-size: 12px; border: 0; border-radius: 7px;
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; }
+  .presets button { padding: 6px 10px; font-size: 12px; border: 0; border-radius: 7px;
                     background: var(--muted); color: #2d3748; cursor: pointer; }
   .presets button:hover { background: var(--muted-dark); }
 
-  #status { font-size: 13px; color: #555; margin-bottom: 10px; min-height: 18px; white-space: pre-line; }
-  .chart-wrap { position: relative; height: 60vh; min-height: 420px; }
-  .hint { font-size: 12px; color: #777; margin-top: 8px; }
-  .legend-note { font-size: 12px; color: #555; margin-top: 6px; }
+  #status { font-size: 12px; color: #555; margin-bottom: 8px; min-height: 16px; white-space: pre-line; }
+  .chart-wrap { position: relative; height: 55vh; min-height: 360px; }
+  .hint { font-size: 11px; color: #777; margin-top: 6px; }
+  .legend-note { font-size: 11px; color: #555; margin-top: 4px; line-height: 1.5; }
   .swatch { display:inline-block; width:11px; height:11px; border-radius:2px; margin:0 4px 0 10px; vertical-align:middle; }
 
-  .ratings-section { margin-top: 18px; }
-  .ratings-title { font-size: 14px; font-weight: 700; margin: 0 0 8px 0; }
-  .ratings-sub { font-size: 12px; color: #718096; margin-bottom: 8px; }
-  .ratings { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
-  .rating-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; background: #fff; }
-  .rating-card h3 { margin: 0 0 8px 0; font-size: 13px; display: flex; align-items: center; gap: 8px; }
-  .rating-card .tag { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px;
-                      color: #fff; }
-  .rating-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  .rating-table th, .rating-table td { padding: 4px 6px; border-bottom: 1px solid #f1f5f9; text-align: left; }
+  .ratings-section { margin-top: 14px; }
+  .ratings-title { font-size: 13px; font-weight: 700; margin: 0 0 6px 0; }
+  .ratings-sub { font-size: 11px; color: #718096; margin-bottom: 6px; }
+  .ratings { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+  .rating-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; background: #fff; }
+  .rating-card h3 { margin: 0 0 6px 0; font-size: 12px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .rating-card .tag { display: inline-block; font-size: 10px; padding: 2px 7px; border-radius: 999px; color: #fff; }
+  .rating-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+  .rating-table th, .rating-table td { padding: 3px 5px; border-bottom: 1px solid #f1f5f9; text-align: left; }
   .rating-table th { color: #718096; font-weight: 600; }
   .rating-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .rating-table tr:last-child td { border-bottom: 0; }
-  .divider { height: 1px; background: #e2e8f0; margin: 18px 0; }
-  @media (max-width: 900px){ .ratings { grid-template-columns: 1fr; } }
+  .divider { height: 1px; background: #e2e8f0; margin: 14px 0; }
 
-  /* Таблица передач */
-  .transfers-wrap { overflow-x: auto; }
-  .transfers-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-  .transfers-table th, .transfers-table td { padding: 5px 8px; border-bottom: 1px solid #f1f5f9; text-align: left; }
+  .transfers-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  .transfers-table { width: 100%; border-collapse: collapse; font-size: 11px; min-width: 520px; }
+  .transfers-table th, .transfers-table td { padding: 4px 6px; border-bottom: 1px solid #f1f5f9; text-align: left; }
   .transfers-table th { color: #718096; font-weight: 600; white-space: nowrap; }
   .transfers-table td.num { text-align: right; font-variant-numeric: tabular-nums; }
   .transfers-table tr:last-child td { border-bottom: 0; }
-  .transfers-table tr:hover td { background: #f7fafc; }
   .transfers-table .from { color: #a3001f; font-weight: 600; }
   .transfers-table .to   { color: #1f7a2f; font-weight: 600; }
+
+  .story { font-size: 12px; line-height: 1.55; margin: 0 0 10px 0; color: #2d3748; }
+  .story b { color: #1a202c; }
+
+  @media (max-width: 640px){
+    body { margin: 10px; }
+    h1 { font-size: 16px; }
+    .panel { gap: 8px 10px; padding: 8px 10px; }
+    .panel label { font-size: 10px; }
+    .panel input[type="number"], .panel input[type="file"], .panel select { font-size: 12px; }
+    .panel .check { font-size: 11px; }
+    .period-row { flex-direction: column; align-items: stretch; }
+    .period-input { flex: 1 1 auto; }
+    .presets button { padding: 5px 8px; font-size: 11px; }
+    .chart-wrap { height: 48vh; min-height: 300px; }
+    .ratings { grid-template-columns: 1fr; }
+    .rating-table { font-size: 10px; }
+    .transfers-table { font-size: 10px; }
+    .story { font-size: 11px; }
+  }
 </style>
 </head>
 <body>
 
 <h1>AUTO по водителю — рейтинги по режимам и КПД</h1>
 <div class="sub">
-  Сменный день = уникальная дата с событием AUTO. Сначала график, затем рейтинг по собранным режимам (часы),
-  затем рейтинг по КПД (сумма режима / доступное время).
+  Сменный день = уникальная дата с событием AUTO. График → рейтинг по часам → рейтинг по КПД →
+  интервалы → передачи спорного времени → «Итоги в лицах» (шутливые образы по метрикам).
 </div>
 
 <div class="panel">
   <label>Файл (.xlsx / .csv)
     <input type="file" id="file" accept=".xlsx,.xls,.csv">
   </label>
-  <label>Смена, мин <input type="number" id="shift" value="240" min="1" step="1" style="width:80px"></label>
+  <label>Смена, мин <input type="number" id="shift" value="240" min="1" step="1" style="width:70px"></label>
+
   <label class="check"><input type="checkbox" id="showTotal" checked> AUTO (общий)</label>
   <label class="check"><input type="checkbox" id="showInterval" checked> AUTO (&gt;15 сек)</label>
   <label class="check"><input type="checkbox" id="showMinute" checked> AUTO (&gt;1 мин)</label>
+  <label class="check"><input type="checkbox" id="show5" checked> AUTO (&gt;5 мин)</label>
+  <label class="check"><input type="checkbox" id="show10" checked> AUTO (&gt;10 мин)</label>
+  <label class="check"><input type="checkbox" id="showCnt" checked> Кол-во интервалов</label>
+
   <label class="check"><input type="checkbox" id="skipZero"> Не считать дни с 0 AUTO как смену</label>
   <label class="check" title="Если включено, минуты AUTO из спорной группы (несколько логинов на один момент) отдаются первому логину в группе — ушедшему со смены">
     <input type="checkbox" id="giveToLeft">
     Спорное время — ушедшим со смены
   </label>
+
   <label>Сортировать по
     <select id="sortBy">
       <option value="available" selected>Доступное время</option>
       <option value="kpdTotal">КПД (общий AUTO)</option>
       <option value="kpdInterval">КПД (&gt;15 сек)</option>
       <option value="kpdMinute">КПД (&gt;1 мин)</option>
+      <option value="kpd5">КПД (&gt;5 мин)</option>
+      <option value="kpd10">КПД (&gt;10 мин)</option>
       <option value="sumTotal">Сумма AUTO (общий)</option>
       <option value="sumInterval">Сумма AUTO (&gt;15 сек)</option>
       <option value="sumMinute">Сумма AUTO (&gt;1 мин)</option>
+      <option value="sum5">Сумма AUTO (&gt;5 мин)</option>
+      <option value="sum10">Сумма AUTO (&gt;10 мин)</option>
+      <option value="avgTotal">Среднее в день (общий)</option>
+      <option value="avgInterval">Среднее в день (&gt;15 сек)</option>
+      <option value="avgMinute">Среднее в день (&gt;1 мин)</option>
+      <option value="avg5">Среднее в день (&gt;5 мин)</option>
+      <option value="avg10">Среднее в день (&gt;10 мин)</option>
+      <option value="cntAuto">Количество интервалов</option>
+      <option value="avgIntLen">Средняя длительность интервала</option>
+      <option value="cntPerDay">Интервалов в день</option>
       <option value="name">По имени</option>
     </select>
   </label>
@@ -173,29 +211,25 @@
   <span class="swatch" style="background:#3cb44b"></span> AUTO (общий)
   <span class="swatch" style="background:#e6194b"></span> AUTO (&gt;15 сек)
   <span class="swatch" style="background:#f58231"></span> AUTO (&gt;1 мин)
-  · подпись сверху — зафиксированные часы AUTO
+  <span class="swatch" style="background:#8e44ad"></span> AUTO (&gt;5 мин)
+  <span class="swatch" style="background:#16a085"></span> AUTO (&gt;10 мин)
+  <span class="swatch" style="background:#607d8b"></span> количество интервалов
+  · подпись сверху — часы AUTO
 </div>
-<div class="hint">Тултип: значения в минутах и часах, сменные дни, доступно, КПД по каждому типу.</div>
+<div class="hint">Тултип: минуты и часы, сменные дни, доступно, среднее в день, интервалы, средняя длительность, КПД.</div>
 
 <div class="divider"></div>
 
 <!-- 2. РЕЙТИНГ ПО СОБРАННЫМ РЕЖИМАМ -->
 <section class="ratings-section">
   <h2 class="ratings-title">Рейтинг по собранным режимам</h2>
-  <div class="ratings-sub">Сумма часов AUTO за выбранный период, сортировка по часам (убывание).</div>
+  <div class="ratings-sub">Сумма часов AUTO, среднее в день и количество интервалов. Сортировка по часам.</div>
   <div class="ratings">
-    <div class="rating-card">
-      <h3>AUTO (общий) <span class="tag" style="background:#3cb44b">часы</span></h3>
-      <div id="ratingTotalByHours"></div>
-    </div>
-    <div class="rating-card">
-      <h3>AUTO (&gt;15 сек) <span class="tag" style="background:#e6194b">часы</span></h3>
-      <div id="ratingIntervalByHours"></div>
-    </div>
-    <div class="rating-card">
-      <h3>AUTO (&gt;1 мин) <span class="tag" style="background:#f58231">часы</span></h3>
-      <div id="ratingMinuteByHours"></div>
-    </div>
+    <div class="rating-card"><h3>AUTO (общий) <span class="tag" style="background:#3cb44b">часы</span></h3><div id="ratingTotalByHours"></div></div>
+    <div class="rating-card"><h3>AUTO (&gt;15 сек) <span class="tag" style="background:#e6194b">часы</span></h3><div id="ratingIntervalByHours"></div></div>
+    <div class="rating-card"><h3>AUTO (&gt;1 мин) <span class="tag" style="background:#f58231">часы</span></h3><div id="ratingMinuteByHours"></div></div>
+    <div class="rating-card"><h3>AUTO (&gt;5 мин) <span class="tag" style="background:#8e44ad">часы</span></h3><div id="rating5ByHours"></div></div>
+    <div class="rating-card"><h3>AUTO (&gt;10 мин) <span class="tag" style="background:#16a085">часы</span></h3><div id="rating10ByHours"></div></div>
   </div>
 </section>
 
@@ -204,31 +238,37 @@
 <!-- 3. РЕЙТИНГ ПО КПД -->
 <section class="ratings-section">
   <h2 class="ratings-title">Рейтинг по КПД</h2>
-  <div class="ratings-sub">КПД = сумма часов режима / доступное время × 100%. Сортировка по КПД (убывание).</div>
+  <div class="ratings-sub">КПД = сумма часов режима / доступное время × 100%. Сортировка по КПД.</div>
+  <div class="ratings">
+    <div class="rating-card"><h3>AUTO (общий) <span class="tag" style="background:#3cb44b">КПД</span></h3><div id="ratingTotalByKpd"></div></div>
+    <div class="rating-card"><h3>AUTO (&gt;15 сек) <span class="tag" style="background:#e6194b">КПД</span></h3><div id="ratingIntervalByKpd"></div></div>
+    <div class="rating-card"><h3>AUTO (&gt;1 мин) <span class="tag" style="background:#f58231">КПД</span></h3><div id="ratingMinuteByKpd"></div></div>
+    <div class="rating-card"><h3>AUTO (&gt;5 мин) <span class="tag" style="background:#8e44ad">КПД</span></h3><div id="rating5ByKpd"></div></div>
+    <div class="rating-card"><h3>AUTO (&gt;10 мин) <span class="tag" style="background:#16a085">КПД</span></h3><div id="rating10ByKpd"></div></div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- 4. ИНТЕРВАЛЫ AUTO -->
+<section class="ratings-section">
+  <h2 class="ratings-title">Интервалы AUTO</h2>
+  <div class="ratings-sub">Количество интервалов, средняя длительность интервала (мин, 2 знака), интервалов в сменный день.</div>
   <div class="ratings">
     <div class="rating-card">
-      <h3>AUTO (общий) <span class="tag" style="background:#3cb44b">КПД</span></h3>
-      <div id="ratingTotalByKpd"></div>
-    </div>
-    <div class="rating-card">
-      <h3>AUTO (&gt;15 сек) <span class="tag" style="background:#e6194b">КПД</span></h3>
-      <div id="ratingIntervalByKpd"></div>
-    </div>
-    <div class="rating-card">
-      <h3>AUTO (&gt;1 мин) <span class="tag" style="background:#f58231">КПД</span></h3>
-      <div id="ratingMinuteByKpd"></div>
+      <h3>Интервалы AUTO <span class="tag" style="background:#607d8b">кол-во</span></h3>
+      <div id="ratingIntervals"></div>
     </div>
   </div>
 </section>
 
 <div class="divider" id="transfersDivider" style="display:none"></div>
 
-<!-- 4. ПЕРЕДАЧА СПОРНОГО ВРЕМЕНИ -->
+<!-- 5. ПЕРЕДАЧА СПОРНОГО ВРЕМЕНИ -->
 <section class="ratings-section" id="transfersSection" style="display:none">
   <h2 class="ratings-title">Передача спорного времени</h2>
   <div class="ratings-sub">
-    Кому отданы минуты AUTO из спорных групп. «Ушедший» — первый логин в группе (получает время),
-    «пришедший» — остальные логины, которые были в этой же группе.
+    «Ушедший» — первый логин в группе (получает время), «пришедший» — остальные логины той же группы.
   </div>
   <div class="transfers-wrap">
     <table class="transfers-table">
@@ -240,7 +280,7 @@
           <th class="num">Событий</th>
           <th class="num">Минут</th>
           <th class="num">Часов</th>
-          <th class="num">Рейтинг по минутам</th>
+          <th class="num">Интервалов</th>
         </tr>
       </thead>
       <tbody id="transfersBody"></tbody>
@@ -248,10 +288,22 @@
   </div>
 </section>
 
+<div class="divider"></div>
+
+<!-- 6. ИТОГИ В ЛИЦАХ -->
+<section class="ratings-section" id="storiesSection">
+  <h2 class="ratings-title">Итоги в лицах</h2>
+  <div class="ratings-sub">
+    Шутливые образы по метрикам. Это не оценка, а способ взглянуть на цифры под другим углом.
+    Реальная доступная работа — около 3 часов из 4 номинальных: часть пауз связана с пересменами и техникой.
+  </div>
+  <div id="storiesBody"></div>
+</section>
+
 <script>
 /* ---------- состояние ---------- */
 let events = [];
-let transfers = []; // {from, to, total, interval, minute, date}
+let transfers = [];
 let chart = null;
 let minDate = null, maxDate = null;
 
@@ -263,7 +315,6 @@ let popTab   = 'months';
 let popMonth = null;
 let monthsViewYear = null;
 
-// статистика для диагностики
 let statWithDriver = 0, statAmbiguous = 0, statAutoNoDriver = 0, statAmbiguousGifted = 0;
 
 const statusEl = document.getElementById('status');
@@ -271,6 +322,9 @@ const shiftEl  = document.getElementById('shift');
 const showTotalEl    = document.getElementById('showTotal');
 const showIntervalEl = document.getElementById('showInterval');
 const showMinuteEl   = document.getElementById('showMinute');
+const show5El        = document.getElementById('show5');
+const show10El       = document.getElementById('show10');
+const showCntEl      = document.getElementById('showCnt');
 const skipZeroEl     = document.getElementById('skipZero');
 const giveToLeftEl   = document.getElementById('giveToLeft');
 const sortByEl       = document.getElementById('sortBy');
@@ -284,6 +338,7 @@ const popContent  = document.getElementById('popContent');
 const transfersDivider = document.getElementById('transfersDivider');
 const transfersSection = document.getElementById('transfersSection');
 const transfersBody    = document.getElementById('transfersBody');
+const storiesBody      = document.getElementById('storiesBody');
 
 /* ---------- утилиты ---------- */
 function norm(s){ return String(s ?? '').trim().toLowerCase().replace(/\s+/g,' '); }
@@ -350,6 +405,152 @@ function parseDriverFromRover(raw){
   return '';
 }
 
+/* ---------- хеш имени для детерминированного разброса ---------- */
+function hashName(name){
+  let h = 0;
+  for (let i = 0; i < name.length; i++){
+    h = (h * 31 + name.charCodeAt(i)) >>> 0;
+  }
+  return h;
+}
+
+/* ---------- пулы метафор ---------- */
+const POOLS = {
+  rhythmLong: [
+    'как река в среднем течении',
+    'как долгая прямая',
+    'как спокойный прилив',
+    'как размеренный шаг',
+    'как маятник без спешки',
+    'как длинный вдох',
+    'как ровная линия горизонта',
+    'как широкий мазок',
+    'как неторопливый поезд',
+    'как устойчивый курс',
+    'как тихий затяжной звон',
+    'как долгая нота без пауз'
+  ],
+  rhythmShort: [
+    'как капли из крана',
+    'как частый пульс',
+    'как стук колёс на стыках',
+    'как короткие вспышки',
+    'как рябь по воде',
+    'как дробь барабана',
+    'как пунктир',
+    'как короткие штрихи',
+    'как искры',
+    'как чечётка',
+    'как скороговорка',
+    'как частый гребень'
+  ],
+  rhythmMixed: [
+    'как чередование тактов',
+    'как дыхание с паузами',
+    'как смена темпа на маршруте',
+    'как волны разной высоты',
+    'как переход с шага на бег',
+    'как смешанный размер'
+  ],
+  pausesRare: [
+    'как вехи на длинной дороге',
+    'как тишина между фразами',
+    'как редкие остановки в пути',
+    'как дальние огни',
+    'как редкие вспышки маяка',
+    'как точки в конце абзаца',
+    'как последние вагоны поезда',
+    'как дальние раскаты'
+  ],
+  pausesFrequent: [
+    'как остановки на каждом перекрёстке',
+    'как частые перекуры',
+    'как короткие передышки',
+    'как паузы в разговоре',
+    'как заминки на эскалаторе',
+    'как остановки на каждой станции',
+    'как передышки в беге',
+    'как мигание лампы',
+    'как короткие перерывы в кино',
+    'как заминки в речи'
+  ],
+  pausesModerate: [
+    'как ровное дыхание',
+    'как паузы в разговоре',
+    'как обычные остановки в пути',
+    'как редкие, но меткие точки',
+    'как короткие вздохи'
+  ],
+  loadHigh: [
+    'как полная чаша',
+    'как плотный поток',
+    'как долгий маршрут без остановок',
+    'как широкий разлив',
+    'как заполненный до краёв день'
+  ],
+  loadMid: [
+    'как ровный поток',
+    'как рабочий ритм без перегрузки',
+    'как средний ход',
+    'как спокойная середина дня',
+    'как уверенная, но не предельная загрузка'
+  ],
+  loadLow: [
+    'как мелкий ручей',
+    'как короткие забеги',
+    'как редкие вспышки',
+    'как неглубокий след',
+    'как короткий пунктир в длинном дне'
+  ],
+  stability: [
+    'как часы',
+    'как ровная линия',
+    'как устойчивый курс',
+    'как постоянный ритм',
+    'как предсказуемый маршрут'
+  ],
+  instability: [
+    'как погода в межсезонье',
+    'как зигзаг на графике',
+    'как волны с разной амплитудой',
+    'как смена декораций',
+    'как то густо, то пусто'
+  ],
+  animals: [
+    'конь — ровный, выносливый, идёт своим шагом',
+    'вол — неспешный, но упорный',
+    'верблюд — долго идёт без остановок',
+    'лось — широкий шаг, уверенный ход',
+    'медведь — тяжёлый, но основательный',
+    'слон — не быстрый, зато надёжный',
+    'черепаха — медленно, но верно',
+    'заяц — быстрый, но с передышками',
+    'белка — юркая, часто меняет направление',
+    'ёж — короткие перебежки, потом пауза',
+    'муравей — мелкий, но упорный',
+    'пчела — короткие быстрые вылеты',
+    'колибри — частые короткие взмахи',
+    'воробей — чирикает, прыгает, не сидит на месте',
+    'сорока — суетливая, всё время в движении',
+    'журавль — длинный, ровный шаг',
+    'аист — спокойный, размеренный',
+    'цапля — долго стоит, потом резко двигается',
+    'рысь — быстрая, но короткими рывками',
+    'барсук — неспешный, но уверенный'
+  ]
+};
+
+/* ---------- выбор без повторов ---------- */
+function pickUnique(pool, seed, used){
+  if (!pool || !pool.length) return '';
+  let idx = seed % pool.length;
+  for (let i = 0; i < pool.length; i++){
+    const cand = pool[(idx + i) % pool.length];
+    if (!used.has(cand)){ used.add(cand); return cand; }
+  }
+  return pool[idx];
+}
+
 /* ---------- чтение файла ---------- */
 async function readFile(file){
   const name = (file.name || '').toLowerCase();
@@ -400,6 +601,30 @@ async function readFile(file){
     'интервалы >1 минуты',
     'интервалы > 1 минуты'
   ]);
+  const k5 = findKey(sample, [
+    'время в auto, мин (интервалы >5 минут)',
+    'время в auto, мин (интервалы > 5 минут)',
+    'интервалы >5 минут',
+    'интервалы > 5 минут',
+    'интервалы >5 мин',
+    'интервалы > 5 мин'
+  ]);
+  const k10 = findKey(sample, [
+    'время в auto, мин (интервалы >10 минут)',
+    'время в auto, мин (интервалы > 10 минут)',
+    'интервалы >10 минут',
+    'интервалы > 10 минут',
+    'интервалы >10 мин',
+    'интервалы > 10 мин'
+  ]);
+  const kCnt = findKey(sample, [
+    'количество интервалов auto',
+    'количество интервалов авто',
+    'кол-во интервалов auto',
+    'кол-во интервалов авто',
+    'количество интервалов',
+    'кол-во интервалов'
+  ]);
 
   const hasSeparateDriver = kDriver && kDriver !== kRV;
 
@@ -414,6 +639,9 @@ async function readFile(file){
   diag.push(`  Время AUTO (общий): ${kMinutes || '—'}`);
   diag.push(`  Время AUTO (>15 сек): ${kInterval || '—'}`);
   diag.push(`  Время AUTO (>1 мин): ${kMinute || '—'}`);
+  diag.push(`  Время AUTO (>5 мин): ${k5 || '—'}`);
+  diag.push(`  Время AUTO (>10 мин): ${k10 || '—'}`);
+  diag.push(`  Количество интервалов AUTO: ${kCnt || '—'}`);
 
   if (!kDate || !kMinutes){
     statusEl.textContent = diag.join('\n') + '\n\nНЕ найдены обязательные колонки "День" и "Время движения в AUTO, мин".';
@@ -437,7 +665,8 @@ async function readFile(file){
 
     let g = groups.get(key);
     if (!g){
-      g = { rover, date: d, driverList: [], total: 0, interval: 0, minute: 0, hasAuto: false };
+      g = { rover, date: d, driverList: [],
+            total: 0, interval: 0, minute: 0, m5: 0, m10: 0, cnt: 0, hasAuto: false };
       groups.set(key, g);
     }
 
@@ -445,12 +674,18 @@ async function readFile(file){
     const total    = toNum(r[kMinutes]);
     const interval = kInterval ? toNum(r[kInterval]) : total;
     const minute   = kMinute   ? toNum(r[kMinute])   : total;
+    const m5       = k5 ? toNum(r[k5]) : total;
+    const m10      = k10 ? toNum(r[k10]) : total;
+    const cnt      = kCnt ? toNum(r[kCnt]) : 0;
 
     const isAuto = (modeNorm === 'auto') || (!kMode && total > 0);
     if (isAuto){
       g.total    += total;
       g.interval += interval;
       g.minute   += minute;
+      g.m5       += m5;
+      g.m10      += m10;
+      g.cnt      += cnt;
       g.hasAuto = true;
       rowsWithAuto++;
     }
@@ -485,42 +720,28 @@ async function readFile(file){
 
     if (g.driverList.length === 1){
       events.push({
-        rover: g.rover,
-        date: g.date,
-        driver: g.driverList[0],
-        total: g.total,
-        interval: g.interval,
-        minute: g.minute
+        rover: g.rover, date: g.date, driver: g.driverList[0],
+        total: g.total, interval: g.interval, minute: g.minute, m5: g.m5, m10: g.m10, cnt: g.cnt
       });
       statWithDriver++;
       continue;
     }
 
-    // спорная группа
     statAmbiguous++;
     if (giveToLeft){
-      const from = g.driverList[0];          // ушедший — получает время
-      const toList = g.driverList.slice(1);  // пришедшие — были в группе
+      const from = g.driverList[0];
+      const toList = g.driverList.slice(1);
 
       events.push({
-        rover: g.rover,
-        date: g.date,
-        driver: from,
-        total: g.total,
-        interval: g.interval,
-        minute: g.minute
+        rover: g.rover, date: g.date, driver: from,
+        total: g.total, interval: g.interval, minute: g.minute, m5: g.m5, m10: g.m10, cnt: g.cnt
       });
       statAmbiguousGifted++;
 
-      // фиксируем передачу: ушедший -> каждый пришедший
       for (const to of toList){
         transfers.push({
-          from,
-          to,
-          date: g.date,
-          total: g.total,
-          interval: g.interval,
-          minute: g.minute
+          from, to, date: g.date,
+          total: g.total, interval: g.interval, minute: g.minute, m5: g.m5, m10: g.m10, cnt: g.cnt
         });
       }
     }
@@ -797,22 +1018,31 @@ function aggregate(fromStr, toStr, shiftMin, skipZero){
     if (!dmap){ dmap = new Map(); byDriverDay.set(e.driver, dmap); }
     const day = ymd(e.date);
     let cur = dmap.get(day);
-    if (!cur){ cur = { total: 0, interval: 0, minute: 0 }; dmap.set(day, cur); }
+    if (!cur){ cur = { total: 0, interval: 0, minute: 0, m5: 0, m10: 0, cnt: 0 }; dmap.set(day, cur); }
     cur.total    += e.total;
     cur.interval += e.interval;
     cur.minute   += e.minute;
+    cur.m5       += e.m5;
+    cur.m10      += e.m10;
+    cur.cnt      += e.cnt;
   }
 
   const rows = [];
   for (const [driver, dmap] of byDriverDay){
-    let sumTotal = 0, sumInterval = 0, sumMinute = 0;
+    let sumTotal = 0, sumInterval = 0, sumMinute = 0, sum5 = 0, sum10 = 0, sumCnt = 0;
     let sessions = 0, sessionsNonZero = 0;
+    const dayAvgLen = [];
+
     for (const v of dmap.values()){
       sumTotal    += v.total;
       sumInterval += v.interval;
       sumMinute   += v.minute;
+      sum5        += v.m5;
+      sum10       += v.m10;
+      sumCnt      += v.cnt;
       sessions++;
-      if (v.total !== 0 || v.interval !== 0 || v.minute !== 0) sessionsNonZero++;
+      if (v.total !== 0 || v.interval !== 0 || v.minute !== 0 || v.m5 !== 0 || v.m10 !== 0 || v.cnt !== 0) sessionsNonZero++;
+      if (v.cnt > 0) dayAvgLen.push(v.total / v.cnt);
     }
     const sessionsUsed = skipZero ? sessionsNonZero : sessions;
     const available = sessionsUsed * shiftMin;
@@ -820,13 +1050,36 @@ function aggregate(fromStr, toStr, shiftMin, skipZero){
     const kpdTotal    = available > 0 ? (sumTotal    / available) * 100 : 0;
     const kpdInterval = available > 0 ? (sumInterval / available) * 100 : 0;
     const kpdMinute   = available > 0 ? (sumMinute   / available) * 100 : 0;
+    const kpd5        = available > 0 ? (sum5        / available) * 100 : 0;
+    const kpd10       = available > 0 ? (sum10       / available) * 100 : 0;
+
+    const avgTotal    = sessionsUsed > 0 ? sumTotal    / sessionsUsed : 0;
+    const avgInterval = sessionsUsed > 0 ? sumInterval / sessionsUsed : 0;
+    const avgMinute   = sessionsUsed > 0 ? sumMinute   / sessionsUsed : 0;
+    const avg5        = sessionsUsed > 0 ? sum5        / sessionsUsed : 0;
+    const avg10       = sessionsUsed > 0 ? sum10       / sessionsUsed : 0;
+
+    const avgIntLen   = sumCnt > 0 ? sumTotal / sumCnt : 0;
+    const cntPerDay   = sessionsUsed > 0 ? sumCnt / sessionsUsed : 0;
+
+    let stability = 0;
+    if (dayAvgLen.length > 1){
+      const mean = dayAvgLen.reduce((s,x)=>s+x,0) / dayAvgLen.length;
+      const variance = dayAvgLen.reduce((s,x)=>s + (x-mean)*(x-mean), 0) / dayAvgLen.length;
+      const sd = Math.sqrt(variance);
+      stability = mean > 0 ? Math.max(0, 1 - sd / mean) : 0;
+    } else if (dayAvgLen.length === 1){
+      stability = 1;
+    }
 
     rows.push({
       driver,
-      sumTotal, sumInterval, sumMinute,
+      sumTotal, sumInterval, sumMinute, sum5, sum10, sumCnt,
       sessions: sessionsUsed,
       available,
-      kpdTotal, kpdInterval, kpdMinute
+      kpdTotal, kpdInterval, kpdMinute, kpd5, kpd10,
+      avgTotal, avgInterval, avgMinute, avg5, avg10,
+      avgIntLen, cntPerDay, stability
     });
   }
   return rows;
@@ -839,9 +1092,21 @@ function sortRows(rows, sortBy){
     case 'kpdTotal':    arr.sort((a,b) => b.kpdTotal - a.kpdTotal || b.sumTotal - a.sumTotal); break;
     case 'kpdInterval': arr.sort((a,b) => b.kpdInterval - a.kpdInterval || b.sumInterval - a.sumInterval); break;
     case 'kpdMinute':   arr.sort((a,b) => b.kpdMinute - a.kpdMinute || b.sumMinute - a.sumMinute); break;
+    case 'kpd5':        arr.sort((a,b) => b.kpd5 - a.kpd5 || b.sum5 - a.sum5); break;
+    case 'kpd10':       arr.sort((a,b) => b.kpd10 - a.kpd10 || b.sum10 - a.sum10); break;
     case 'sumTotal':    arr.sort((a,b) => b.sumTotal - a.sumTotal); break;
     case 'sumInterval': arr.sort((a,b) => b.sumInterval - a.sumInterval); break;
     case 'sumMinute':   arr.sort((a,b) => b.sumMinute - a.sumMinute); break;
+    case 'sum5':        arr.sort((a,b) => b.sum5 - a.sum5); break;
+    case 'sum10':       arr.sort((a,b) => b.sum10 - a.sum10); break;
+    case 'avgTotal':    arr.sort((a,b) => b.avgTotal - a.avgTotal); break;
+    case 'avgInterval': arr.sort((a,b) => b.avgInterval - a.avgInterval); break;
+    case 'avgMinute':   arr.sort((a,b) => b.avgMinute - a.avgMinute); break;
+    case 'avg5':        arr.sort((a,b) => b.avg5 - a.avg5); break;
+    case 'avg10':       arr.sort((a,b) => b.avg10 - a.avg10); break;
+    case 'cntAuto':     arr.sort((a,b) => b.sumCnt - a.sumCnt); break;
+    case 'avgIntLen':   arr.sort((a,b) => b.avgIntLen - a.avgIntLen); break;
+    case 'cntPerDay':   arr.sort((a,b) => b.cntPerDay - a.cntPerDay); break;
     case 'name':        arr.sort((a,b) => a.driver.localeCompare(b.driver, 'ru')); break;
   }
   return arr;
@@ -854,10 +1119,9 @@ function drawChart(rows, fromStr, toStr, sortBy){
   const sumTotal    = rows.map(r => +r.sumTotal.toFixed(2));
   const sumInterval = rows.map(r => +r.sumInterval.toFixed(2));
   const sumMinute   = rows.map(r => +r.sumMinute.toFixed(2));
-
-  const showTotal    = showTotalEl.checked;
-  const showInterval = showIntervalEl.checked;
-  const showMinute   = showMinuteEl.checked;
+  const sum5        = rows.map(r => +r.sum5.toFixed(2));
+  const sum10       = rows.map(r => +r.sum10.toFixed(2));
+  const sumCnt      = rows.map(r => +r.sumCnt.toFixed(0));
 
   const datasets = [
     {
@@ -867,42 +1131,27 @@ function drawChart(rows, fromStr, toStr, sortBy){
       borderColor: 'rgba(67,99,216,0.6)',
       borderWidth: 1,
       borderRadius: 4,
-      order: 4
+      order: 7
     }
   ];
   const labelIdxs = [];
   let nextIdx = 1;
 
-  if (showTotal){
+  function pushDs(label, data, color, order){
     datasets.push({
-      label: 'AUTO (общий)',
-      data: sumTotal,
-      backgroundColor: '#3cb44b',
-      borderColor: '#3cb44b',
-      borderWidth: 1, borderRadius: 4, order: 3
+      label, data,
+      backgroundColor: color, borderColor: color,
+      borderWidth: 1, borderRadius: 4, order
     });
     labelIdxs.push(nextIdx++);
   }
-  if (showInterval){
-    datasets.push({
-      label: 'AUTO (>15 сек)',
-      data: sumInterval,
-      backgroundColor: '#e6194b',
-      borderColor: '#e6194b',
-      borderWidth: 1, borderRadius: 4, order: 2
-    });
-    labelIdxs.push(nextIdx++);
-  }
-  if (showMinute){
-    datasets.push({
-      label: 'AUTO (>1 мин)',
-      data: sumMinute,
-      backgroundColor: '#f58231',
-      borderColor: '#f58231',
-      borderWidth: 1, borderRadius: 4, order: 1
-    });
-    labelIdxs.push(nextIdx++);
-  }
+
+  if (showTotalEl.checked)    pushDs('AUTO (общий)',   sumTotal,    '#3cb44b', 6);
+  if (showIntervalEl.checked) pushDs('AUTO (>15 сек)', sumInterval, '#e6194b', 5);
+  if (showMinuteEl.checked)   pushDs('AUTO (>1 мин)',  sumMinute,   '#f58231', 4);
+  if (show5El.checked)        pushDs('AUTO (>5 мин)',  sum5,        '#8e44ad', 3);
+  if (show10El.checked)       pushDs('AUTO (>10 мин)', sum10,       '#16a085', 2);
+  if (showCntEl.checked)      pushDs('Интервалов',     sumCnt,      '#607d8b', 1);
 
   const title = `AUTO по водителю — ${fromStr || 'начало'} … ${toStr || 'конец'} · сортировка: ${sortLabel(sortBy)}`;
   if (chart) chart.destroy();
@@ -911,35 +1160,49 @@ function drawChart(rows, fromStr, toStr, sortBy){
     data: { labels, datasets },
     options: {
       responsive: true, maintainAspectRatio: false,
-      layout: { padding: { top: 30 } },
+      layout: { padding: { top: 26 } },
       plugins: {
-        legend: { display: true, position: 'top' },
-        title: { display: true, text: title, font: { size: 15 } },
+        legend: { display: true, position: 'top', labels: { font: { size: 10 }, boxWidth: 12 } },
+        title: { display: true, text: title, font: { size: 13 } },
         datalabels: {
-          anchor: 'end', align: 'end', offset: 3, clamp: true,
-          display: ctx => labelIdxs.includes(ctx.datasetIndex),
+          anchor: 'end', align: 'end', offset: 2, clamp: true,
+          display: ctx => labelIdxs.includes(ctx.datasetIndex) && ctx.dataset.label !== 'Интервалов',
           color: (ctx) => {
             const ds = ctx.dataset.label;
             if (ds.includes('общий')) return '#1f7a2f';
             if (ds.includes('15'))    return '#a3001f';
-            return '#a3560f';
+            if (ds.includes('1 мин')) return '#a3560f';
+            if (ds.includes('5'))     return '#5b2c6f';
+            return '#0e6655';
           },
-          font: { size: 9, weight: '600' },
+          font: { size: 8, weight: '600' },
           formatter: (v) => (v / 60).toFixed(1) + ' ч'
         },
         tooltip: {
           callbacks: {
             label: ctx => {
               const val = ctx.parsed.y;
+              if (ctx.dataset.label === 'Интервалов') return `Интервалов: ${val.toFixed(0)}`;
               return `${ctx.dataset.label}: ${val.toFixed(1)} мин (${(val/60).toFixed(2)} ч)`;
             },
             afterBody: ctx => {
               const i = ctx[0].dataIndex;
+              const r = rows[i];
               return [
-                `Сменных дней: ${rows[i].sessions}`,
-                `КПД общий: ${rows[i].kpdTotal.toFixed(1)}%`,
-                `КПД >15 сек: ${rows[i].kpdInterval.toFixed(1)}%`,
-                `КПД >1 мин: ${rows[i].kpdMinute.toFixed(1)}%`
+                `Сменных дней: ${r.sessions}`,
+                `Интервалов AUTO: ${r.sumCnt}`,
+                `Интервалов в день: ${r.cntPerDay.toFixed(2)}`,
+                `Средняя длительность: ${r.avgIntLen.toFixed(2)} мин`,
+                `Среднее в день (общий): ${r.avgTotal.toFixed(1)} мин (${(r.avgTotal/60).toFixed(2)} ч)`,
+                `Среднее в день (>15 сек): ${r.avgInterval.toFixed(1)} мин`,
+                `Среднее в день (>1 мин): ${r.avgMinute.toFixed(1)} мин`,
+                `Среднее в день (>5 мин): ${r.avg5.toFixed(1)} мин`,
+                `Среднее в день (>10 мин): ${r.avg10.toFixed(1)} мин`,
+                `КПД общий: ${r.kpdTotal.toFixed(1)}%`,
+                `КПД >15 сек: ${r.kpdInterval.toFixed(1)}%`,
+                `КПД >1 мин: ${r.kpdMinute.toFixed(1)}%`,
+                `КПД >5 мин: ${r.kpd5.toFixed(1)}%`,
+                `КПД >10 мин: ${r.kpd10.toFixed(1)}%`
               ];
             }
           }
@@ -947,10 +1210,10 @@ function drawChart(rows, fromStr, toStr, sortBy){
       },
       scales: {
         x: {
-          ticks: { autoSkip: false, maxRotation: 70, minRotation: 45, font: { size: 11 } },
+          ticks: { autoSkip: false, maxRotation: 70, minRotation: 45, font: { size: 10 } },
           grid: { display: false }
         },
-        y: { beginAtZero: true, title: { display: true, text: 'Минуты' } }
+        y: { beginAtZero: true, title: { display: true, text: 'Минуты / интервалы' } }
       }
     },
     plugins: [ChartDataLabels]
@@ -963,39 +1226,57 @@ function sortLabel(sortBy){
     case 'kpdTotal':    return 'КПД (общий)';
     case 'kpdInterval': return 'КПД (>15 сек)';
     case 'kpdMinute':   return 'КПД (>1 мин)';
+    case 'kpd5':        return 'КПД (>5 мин)';
+    case 'kpd10':       return 'КПД (>10 мин)';
     case 'sumTotal':    return 'сумма AUTO (общий)';
     case 'sumInterval': return 'сумма AUTO (>15 сек)';
     case 'sumMinute':   return 'сумма AUTO (>1 мин)';
+    case 'sum5':        return 'сумма AUTO (>5 мин)';
+    case 'sum10':       return 'сумма AUTO (>10 мин)';
+    case 'avgTotal':    return 'среднее в день (общий)';
+    case 'avgInterval': return 'среднее в день (>15 сек)';
+    case 'avgMinute':   return 'среднее в день (>1 мин)';
+    case 'avg5':        return 'среднее в день (>5 мин)';
+    case 'avg10':       return 'среднее в день (>10 мин)';
+    case 'cntAuto':     return 'количество интервалов';
+    case 'avgIntLen':   return 'средняя длительность интервала';
+    case 'cntPerDay':   return 'интервалов в день';
     case 'name':        return 'имя';
   }
   return '';
 }
 
 /* ---------- рейтинги ---------- */
-function renderRatingHours(containerId, rows, sumKey){
+function renderRatingHours(containerId, rows, sumKey, avgKey){
   const sorted = rows.slice().sort((a,b) => b[sumKey] - a[sumKey]);
   let html = `<table class="rating-table">
-    <thead><tr><th>#</th><th>Водитель</th><th class="num">Часы</th></tr></thead><tbody>`;
+    <thead><tr><th>#</th><th>Водитель</th><th class="num">Часы</th><th class="num">Ср/день, ч</th><th class="num">Инт.</th></tr></thead><tbody>`;
   sorted.forEach((r, i) => {
+    const avgH = r[avgKey] / 60;
     html += `<tr>
       <td>${i+1}</td>
       <td>${r.driver}</td>
       <td class="num">${(r[sumKey]/60).toFixed(1)}</td>
+      <td class="num">${avgH.toFixed(2)}</td>
+      <td class="num">${r.sumCnt}</td>
     </tr>`;
   });
   html += '</tbody></table>';
   document.getElementById(containerId).innerHTML = html;
 }
 
-function renderRatingKpd(containerId, rows, sumKey, kpdKey){
+function renderRatingKpd(containerId, rows, sumKey, kpdKey, avgKey){
   const sorted = rows.slice().sort((a,b) => b[kpdKey] - a[kpdKey] || b[sumKey] - a[sumKey]);
   let html = `<table class="rating-table">
-    <thead><tr><th>#</th><th>Водитель</th><th class="num">Часы</th><th class="num">КПД</th></tr></thead><tbody>`;
+    <thead><tr><th>#</th><th>Водитель</th><th class="num">Часы</th><th class="num">Ср/день, ч</th><th class="num">Инт.</th><th class="num">КПД</th></tr></thead><tbody>`;
   sorted.forEach((r, i) => {
+    const avgH = r[avgKey] / 60;
     html += `<tr>
       <td>${i+1}</td>
       <td>${r.driver}</td>
       <td class="num">${(r[sumKey]/60).toFixed(1)}</td>
+      <td class="num">${avgH.toFixed(2)}</td>
+      <td class="num">${r.sumCnt}</td>
       <td class="num">${r[kpdKey].toFixed(0)}%</td>
     </tr>`;
   });
@@ -1003,9 +1284,25 @@ function renderRatingKpd(containerId, rows, sumKey, kpdKey){
   document.getElementById(containerId).innerHTML = html;
 }
 
+function renderRatingIntervals(rows){
+  const sorted = rows.slice().sort((a,b) => b.sumCnt - a.sumCnt);
+  let html = `<table class="rating-table">
+    <thead><tr><th>#</th><th>Водитель</th><th class="num">Интервалов</th><th class="num">В день</th><th class="num">Ср. длина, мин</th></tr></thead><tbody>`;
+  sorted.forEach((r, i) => {
+    html += `<tr>
+      <td>${i+1}</td>
+      <td>${r.driver}</td>
+      <td class="num">${r.sumCnt}</td>
+      <td class="num">${r.cntPerDay.toFixed(2)}</td>
+      <td class="num">${r.avgIntLen.toFixed(2)}</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('ratingIntervals').innerHTML = html;
+}
+
 /* ---------- передачи спорного времени ---------- */
 function renderTransfers(fromStr, toStr){
-  // фильтр по периоду
   const from = fromStr ? new Date(fromStr + 'T00:00:00') : null;
   const to   = toStr   ? new Date(toStr   + 'T23:59:59') : null;
 
@@ -1022,19 +1319,21 @@ function renderTransfers(fromStr, toStr){
     return;
   }
 
-  // агрегируем по паре (from -> to)
-  const map = new Map(); // key -> {from, to, count, total, interval, minute}
+  const map = new Map();
   for (const t of filtered){
     const key = t.from + '||' + t.to;
     let cur = map.get(key);
     if (!cur){
-      cur = { from: t.from, to: t.to, count: 0, total: 0, interval: 0, minute: 0 };
+      cur = { from: t.from, to: t.to, count: 0, total: 0, interval: 0, minute: 0, m5: 0, m10: 0, cnt: 0 };
       map.set(key, cur);
     }
     cur.count += 1;
     cur.total    += t.total;
     cur.interval += t.interval;
     cur.minute   += t.minute;
+    cur.m5       += t.m5;
+    cur.m10      += t.m10;
+    cur.cnt      += t.cnt;
   }
 
   const rows = [...map.values()].sort((a,b) => b.total - a.total);
@@ -1048,13 +1347,57 @@ function renderTransfers(fromStr, toStr){
       <td class="num">${r.count}</td>
       <td class="num">${r.total.toFixed(1)}</td>
       <td class="num">${(r.total/60).toFixed(2)}</td>
-      <td class="num">${i+1}</td>
+      <td class="num">${r.cnt}</td>
     </tr>`;
   });
 
   transfersBody.innerHTML = html;
   transfersDivider.style.display = 'block';
   transfersSection.style.display = 'block';
+}
+
+/* ---------- итоги в лицах ---------- */
+function buildStory(r, shiftMin, used){
+  const hash = hashName(r.driver);
+  const avg = r.avgIntLen;
+  const cnt = r.cntPerDay;
+  const longShare = r.sumTotal > 0 ? r.sum10 / r.sumTotal : 0;
+  const load = shiftMin > 0 ? r.avgTotal / shiftMin : 0;
+
+  let rhythmPool;
+  if (avg >= 20 && longShare >= 0.5)      rhythmPool = POOLS.rhythmLong;
+  else if (avg < 8 && cnt >= 10)          rhythmPool = POOLS.rhythmShort;
+  else if (avg < 8)                       rhythmPool = POOLS.rhythmShort;
+  else                                    rhythmPool = POOLS.rhythmMixed;
+  const rhythm = pickUnique(rhythmPool, hash + 1, used);
+
+  let pausesPool;
+  if (cnt < 5)       pausesPool = POOLS.pausesRare;
+  else if (cnt > 15) pausesPool = POOLS.pausesFrequent;
+  else               pausesPool = POOLS.pausesModerate;
+  const pauses = pickUnique(pausesPool, hash + 2, used);
+
+  let loadPool;
+  if (load >= 0.75)      loadPool = POOLS.loadHigh;
+  else if (load >= 0.4)  loadPool = POOLS.loadMid;
+  else                   loadPool = POOLS.loadLow;
+  const loadTxt = pickUnique(loadPool, hash + 3, used);
+
+  const stabPool = r.stability >= 0.7 ? POOLS.stability : POOLS.instability;
+  const stabTxt = pickUnique(stabPool, hash + 4, used);
+
+  const animal = pickUnique(POOLS.animals, hash + 5, used);
+
+  return `<b>${r.driver}</b> — ритм ${rhythm}, паузы ${pauses}, загрузка ${loadTxt}, стабильность ${stabTxt}. ` +
+         `Средняя длительность интервала — ${avg.toFixed(2)} мин, интервалов в день — ${cnt.toFixed(2)}. ` +
+         `Если бы он был животным, это был бы ${animal}.`;
+}
+
+function renderStories(rows, shiftMin){
+  const sorted = rows.slice().sort((a,b) => b.sumTotal - a.sumTotal);
+  const used = new Set();
+  const html = sorted.map(r => `<p class="story">${buildStory(r, shiftMin, used)}</p>`).join('');
+  storiesBody.innerHTML = html;
 }
 
 /* ---------- рендер ---------- */
@@ -1071,15 +1414,21 @@ function render(){
 
   drawChart(rows, fromStr, toStr, sortBy);
 
-  renderRatingHours('ratingTotalByHours',    rows, 'sumTotal');
-  renderRatingHours('ratingIntervalByHours', rows, 'sumInterval');
-  renderRatingHours('ratingMinuteByHours',   rows, 'sumMinute');
+  renderRatingHours('ratingTotalByHours',    rows, 'sumTotal',    'avgTotal');
+  renderRatingHours('ratingIntervalByHours', rows, 'sumInterval', 'avgInterval');
+  renderRatingHours('ratingMinuteByHours',   rows, 'sumMinute',   'avgMinute');
+  renderRatingHours('rating5ByHours',        rows, 'sum5',        'avg5');
+  renderRatingHours('rating10ByHours',       rows, 'sum10',       'avg10');
 
-  renderRatingKpd('ratingTotalByKpd',    rows, 'sumTotal',    'kpdTotal');
-  renderRatingKpd('ratingIntervalByKpd', rows, 'sumInterval', 'kpdInterval');
-  renderRatingKpd('ratingMinuteByKpd',   rows, 'sumMinute',   'kpdMinute');
+  renderRatingKpd('ratingTotalByKpd',    rows, 'sumTotal',    'kpdTotal',    'avgTotal');
+  renderRatingKpd('ratingIntervalByKpd', rows, 'sumInterval', 'kpdInterval', 'avgInterval');
+  renderRatingKpd('ratingMinuteByKpd',   rows, 'sumMinute',   'kpdMinute',   'avgMinute');
+  renderRatingKpd('rating5ByKpd',        rows, 'sum5',        'kpd5',        'avg5');
+  renderRatingKpd('rating10ByKpd',       rows, 'sum10',       'kpd10',       'avg10');
 
+  renderRatingIntervals(rows);
   renderTransfers(fromStr, toStr);
+  renderStories(rows, shiftMin);
 }
 
 /* ---------- обработчики ---------- */
@@ -1095,11 +1444,10 @@ document.getElementById('file').addEventListener('change', async (e) => {
   }
 });
 
-[showTotalEl, showIntervalEl, showMinuteEl, skipZeroEl, sortByEl, shiftEl].forEach(el => {
+[showTotalEl, showIntervalEl, showMinuteEl, show5El, show10El, showCntEl, skipZeroEl, sortByEl, shiftEl].forEach(el => {
   el.addEventListener('change', () => { if (events.length) render(); });
 });
 
-// переключение чекбокса спорного времени требует перечитать файл
 giveToLeftEl.addEventListener('change', async () => {
   if (!events.length) return;
   statusEl.textContent = 'Изменили правило для спорных групп — перезагрузите файл, чтобы применить.';
